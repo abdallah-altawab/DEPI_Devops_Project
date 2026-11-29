@@ -1,0 +1,26 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: physio-migrate
+  namespace: physio
+spec:
+  backoffLimit: 3
+  template:
+    metadata:
+      labels:
+        app: physio-migrate
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: migrate
+          image: physio-api:tf
+          imagePullPolicy: IfNotPresent
+          command: ["alembic", "upgrade", "head"]
+          envFrom:
+            - configMapRef:
+                name: physio-config
+            - secretRef:
+                name: physio-secret
+          env:
+            - name: DATABASE_URL
+              value: "postgresql+psycopg://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@$(POSTGRES_HOST):$(POSTGRES_PORT)/$(POSTGRES_DB)"
