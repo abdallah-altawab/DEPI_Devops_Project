@@ -4,15 +4,25 @@ terraform {
       source  = "kreuzwerker/docker"
       version = "~> 3.0"
     }
+    null = {
+      source  = "hashicorp/null"
+      version = "~> 3.2"
+    }
   }
 }
 
 locals {
-  # Same DATABASE_URL as docker-compose; host is the db container name
   database_url = "postgresql+psycopg://${var.postgres_user}:${var.postgres_password}@physio-db:5432/${var.postgres_db}"
-}
+  api_image    = "physio-api:tf"
 
-# Network and storage
+  app_files = setunion(
+    fileset(var.repo_root, "Dockerfile"),
+    fileset(var.repo_root, "requirements.txt"),
+    fileset(var.repo_root, "app/**"),
+    fileset(var.repo_root, "alembic/**"),
+    fileset(var.repo_root, "alembic.ini"),
+  )
+}
 
 resource "docker_network" "app" {
   name = "physio-net"
@@ -22,23 +32,25 @@ resource "docker_volume" "db_data" {
   name = "physio-db-data"
 }
 
-# Images
-
 resource "docker_image" "postgres" {
   name = var.postgres_image
 }
 
-resource "docker_image" "api" {
-  name = "physio-api:tf"
+resource "null_resource" "api_image_build" {
+  triggers = {
+    files_hash = sha256(join(",", [for f in local.app_files : filesha256("${var.repo_root}/${f}")]))
+    image_name = local.api_image
+  }
 
-  build {
-    context    = var.repo_root
-    dockerfile = "Dockerfile"
-    target     = "runtime"
+  provisioner "local-exec" {
+    command = "docker build -t ${local.api_image} --target runtime ${var.repo_root}"
+  }
+
+  provisioner "local-exec" {
+    when    = destroy
+    command = "docker rmi ${self.triggers.image_name} || true"
   }
 }
-
-# Database
 
 resource "docker_container" "db" {
   name  = "physio-db"
@@ -70,11 +82,9 @@ resource "docker_container" "db" {
   restart = "unless-stopped"
 }
 
-# Migrations: runs once, then exits
-
 resource "docker_container" "migrate" {
   name  = "physio-migrate"
-  image = docker_image.api.image_id
+  image = local.api_image
 
   command = ["alembic", "upgrade", "head"]
   env     = ["DATABASE_URL=${local.database_url}"]
@@ -83,16 +93,14 @@ resource "docker_container" "migrate" {
     name = docker_network.app.name
   }
 
-  depends_on = [docker_container.db]
+  depends_on = [docker_container.db, null_resource.api_image_build]
   must_run   = false
   restart    = "no"
 }
 
-# API
-
 resource "docker_container" "api" {
   name  = "physio-api"
-  image = docker_image.api.image_id
+  image = local.api_image
 
   env = ["DATABASE_URL=${local.database_url}"]
 
