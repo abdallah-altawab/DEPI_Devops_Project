@@ -22,3 +22,11 @@ Thumbs.db
 # Local database data
 postgres_data/
 '@ | Set-Content .gitignore
+
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+crash.log
+*.tfplan
