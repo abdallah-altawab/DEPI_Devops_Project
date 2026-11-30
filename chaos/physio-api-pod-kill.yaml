@@ -1,0 +1,14 @@
+# Apply manually in a local test cluster only. Never include in k8s/kustomization.yaml.
+apiVersion: chaos-mesh.org/v1alpha1
+kind: PodChaos
+metadata:
+  name: physio-api-pod-kill
+  namespace: chaos-mesh
+spec:
+  action: pod-kill
+  mode: one
+  selector:
+    namespaces:
+      - physio
+    labelSelectors:
+      app: physio-api

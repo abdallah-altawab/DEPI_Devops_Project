@@ -1,5 +1,8 @@
 
-from fastapi import Depends, FastAPI, HTTPException, status
+from time import perf_counter
+
+from fastapi import Depends, FastAPI, HTTPException, Request, status
+from prometheus_client import Counter, Histogram, make_asgi_app
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
@@ -13,6 +16,37 @@ app = FastAPI(
     description="Physio appointment management API",
     version="1.0.0",
 )
+
+http_requests = Counter(
+    "physio_http_requests",
+    "HTTP requests handled by the Physio API",
+    ["method", "route", "status"],
+)
+http_request_duration = Histogram(
+    "physio_http_request_duration_seconds",
+    "HTTP request duration in seconds",
+    ["method", "route"],
+)
+
+
+@app.middleware("http")
+async def collect_http_metrics(request: Request, call_next):
+    started = perf_counter()
+    response = None
+    try:
+        response = await call_next(request)
+        return response
+    finally:
+        route = request.scope.get("route")
+        route_path = getattr(route, "path", "unmatched")
+        status_code = str(response.status_code if response else 500)
+        http_requests.labels(request.method, route_path, status_code).inc()
+        http_request_duration.labels(request.method, route_path).observe(
+            perf_counter() - started
+        )
+
+
+app.mount("/metrics", make_asgi_app())
 
 
 @app.get("/")
