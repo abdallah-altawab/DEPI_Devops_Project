@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>تحليل مشروع DevSecOps وGitOps وخطة المراحل</title>
+<style>
+:root{--ink:#14243a;--muted:#607187;--paper:#f4f7fb;--line:#dce5ef;--blue:#2867d8;--green:#167b48;--amber:#925800;--red:#ae3544}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.85 "Segoe UI",Tahoma,Arial,sans-serif}.hero{color:white;padding:48px max(22px,calc((100% - 1160px)/2));background:radial-gradient(circle at 15% 15%,#265178 0,transparent 32%),linear-gradient(120deg,#0e1c30,#173e5f 70%,#126c68)}.hero>div{max-width:1160px;margin:auto}.eyebrow{color:#bdd8ef;font-weight:700;font-size:.86rem}.hero h1{font-size:clamp(2rem,4vw,3.1rem);line-height:1.3;margin:10px 0}.hero p{max-width:850px;color:#e1edf7;font-size:1.08rem}.chips{display:flex;gap:8px;flex-wrap:wrap}.chips span{border:1px solid #ffffff42;background:#ffffff12;border-radius:99px;padding:4px 11px;font-size:.82rem}.layout{max-width:1160px;margin:26px auto;padding:0 20px;display:grid;grid-template-columns:210px minmax(0,1fr);gap:22px}.nav{position:sticky;top:14px;align-self:start;background:white;border:1px solid var(--line);border-radius:15px;padding:13px;box-shadow:0 8px 25px #172f4b0c}.nav b{display:block;padding:5px 8px}.nav a{display:block;padding:6px 8px;color:#435871;border-radius:7px;font-size:.91rem}.nav a:hover{background:#edf3fb;text-decoration:none}.section{background:white;border:1px solid var(--line);border-radius:17px;padding:24px;margin-bottom:18px;box-shadow:0 8px 25px #172f4b0c;scroll-margin-top:15px}.section h2{margin:0 0 10px;font-size:1.42rem}.section h3{font-size:1.08rem;margin:20px 0 7px}.lead,.muted{color:var(--muted)}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.card{padding:15px;border:1px solid var(--line);border-radius:13px;background:#fbfdff}.card b{font-size:1.25rem;display:block}.status{display:inline-block;border-radius:99px;padding:2px 9px;font-size:.79rem;font-weight:700;white-space:nowrap}.done{color:var(--green);background:#e9f7ef}.partial{color:var(--amber);background:#fff2d9}.missing{color:var(--red);background:#ffebee}.callout{border-right:4px solid var(--blue);background:#eff5ff;padding:12px 15px;border-radius:9px;margin:13px 0}.warn{border-color:#d18416;background:#fff8e9}.good{border-color:var(--green);background:#eef9f3}.phase{border:1px solid var(--line);padding:15px 17px;border-radius:13px;margin:12px 0}.phasehead{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}.phase h3{margin:0}.phase p{margin:6px 0}.tag{font-size:.78rem;border-radius:6px;background:#edf2f8;padding:2px 7px}.tablebox{overflow:auto;border:1px solid var(--line);border-radius:11px;margin:12px 0}table{border-collapse:collapse;width:100%;min-width:600px}th,td{padding:10px 12px;text-align:right;vertical-align:top;border-bottom:1px solid var(--line)}th{background:#f0f4f9}tr:last-child td{border-bottom:0}.flow{display:flex;direction:rtl;align-items:stretch;gap:8px;min-width:760px;background:#10243d;color:#dce9f5;padding:15px;border-radius:13px;overflow:auto}.node{flex:1;text-align:center;border:1px solid #56728f;border-radius:9px;padding:10px;background:#183651}.node b{color:white;display:block}.node small{color:#bed0e0}.arrow{align-self:center;color:#7cd6cb}pre{direction:ltr;text-align:left;white-space:pre;overflow:auto;background:#101b2b;color:#deebfa;padding:15px;border-radius:10px;font:13px/1.65 Consolas,"Cascadia Code",monospace}code{direction:ltr;unicode-bidi:embed;background:#eef2f7;border-radius:4px;padding:1px 5px;font: .92em Consolas,monospace}.check{list-style:none;padding:0}.check li{position:relative;padding:5px 25px 5px 0}.check li:before{content:"□";position:absolute;right:2px;color:#3169bc;font-size:1.1rem}.links{display:flex;flex-wrap:wrap;gap:8px}.links a{background:#eef4ff;padding:5px 9px;border-radius:8px}.foot{text-align:center;color:var(--muted);font-size:.86rem;padding:0 20px 28px}
+@media(max-width:820px){.layout{grid-template-columns:1fr}.nav{position:relative;display:flex;flex-wrap:wrap;gap:2px}.nav b{width:100%}.grid{grid-template-columns:1fr 1fr}}@media(max-width:540px){.hero{padding:30px 18px}.layout{padding:0 12px;margin-top:14px}.section{padding:18px}.grid{grid-template-columns:1fr}.phasehead{display:block}.phasehead .status{margin-top:6px}}@media print{.hero{padding:24px;background:#12304d!important;print-color-adjust:exact}.layout{display:block;margin:10px;padding:0}.nav{display:none}.section,.phase{box-shadow:none;break-inside:avoid}pre{white-space:pre-wrap}.foot{padding-bottom:0}}
+</style>
+</head>
+<body>
+<header class="hero"><div>
+<div class="eyebrow">مراجعة مستودع المشروع • تقرير تنفيذي وتقني</div>
+<h1>مشروع DevSecOps &amp; GitOps<br>أين وصل؟ وما المطلوب لإكماله؟</h1>
+<p>تحليل ملفات التطبيق والبنية التحتية وKubernetes وArgoCD وCI، مع خطة عملية لمرحلتي المراقبة والتنبيه والمرونة.</p>
+<div class="chips"><span>تاريخ المراجعة: 30 نوفمبر 2026</span><span>المشروع: Physio Appointments API</span><span>النطاق: ملفات المستودع المحلي</span></div>
+</div></header>
+<div class="layout">
+<nav class="nav" aria-label="فهرس التقرير"><b>محتويات التقرير</b><a href="#summary">الخلاصة</a><a href="#project">شرح المشروع</a><a href="#phases">حالة المراحل 1–8</a><a href="#gaps">الفجوات</a><a href="#phase7">تنفيذ Phase 7</a><a href="#phase8">تنفيذ Phase 8</a><a href="#done">معايير الإكمال</a><a href="#refs">الملفات والمراجع</a></nav>
+<main>
+<section class="section" id="summary"><h2>الخلاصة السريعة</h2>
+<p class="lead">المشروع عنده أساس فعلي من التطبيق إلى Kubernetes. التحليل التالي يصف ما هو موجود في Git فقط؛ لا يثبت أن أي Cluster أو ArgoCD يعمل الآن.</p>
+<div class="grid">
+<div class="card"><b>Phases 1–5</b><span class="status done">الأساس موجود</span><br><span class="muted">التطبيق وCI والأمن وTerraform المحلي وملفات Kubernetes.</span></div>
+<div class="card"><b>Phase 6</b><span class="status partial">إعداد موجود، التشغيل غير مؤكد</span><br><span class="muted">ArgoCD Application موجود؛ ربط الصورة ومسار النشر يحتاجان إكمالًا.</span></div>
+<div class="card"><b>Phases 7–8</b><span class="status missing">غير منفذتين</span><br><span class="muted">لا توجد Prometheus/Grafana أو Alerts أو Chaos tests في المستودع.</span></div>
+</div>
+<div class="callout warn"><strong>تصحيح لخريطة المراحل:</strong> القائمة التي أرسلها المستخدم تضع 4 و5 و6 ضمن المتبقي. لكن الملفات تُظهر Terraform وKubernetes منفذين كتجربة محلية، وArgoCD له إعداد فعلي. الأدق: 4 و5 موجودتان مع قيود، و6 جزئية، و7 و8 هما النقص الواضح.</div>
+<p><strong>لقطة Git:</strong> الفرع الحالي <code>EngJoe</code> عند commit <code>b5e514b</code> (دمج Phase 6). مرجع <code>origin/main</code> المحلي عند <code>7bed069</code> أقدم من هذا الدمج. هذه مراجع محلية وليست تحققًا مباشرًا من GitHub.</p>
+<div class="callout"><strong>حدود الحكم:</strong> لم يتم الاتصال بـMinikube أو AWS أو ArgoCD؛ لا يمكن الجزم بحالة Pods أو نجاح sync. يلزم تشغيل أوامر التحقق عند التنفيذ.</div>
+</section>
+
+<section class="section" id="project"><h2>المشروع بيعمل إيه؟</h2>
+<p>منصة DevOps مبنية حول خدمة لإدارة مواعيد العلاج الطبيعي. التطبيق FastAPI ويخزن البيانات في PostgreSQL، وAlembic يدير تغييرات مخطط قاعدة البيانات. الهدف نقل تغيير برمجي من Git إلى اختبارات وفحوص أمنية وصورة container، ثم تشغيلها وإدارتها في Kubernetes مع قياس الأداء والتعافي.</p>
+<div class="flow" aria-label="مسار النشر">
+<div class="node"><b>GitHub</b><small>كود التطبيق وملفات النشر</small></div><div class="arrow">←</div>
+<div class="node"><b>GitHub Actions</b><small>فحوص أمنية واختبارات وبناء</small></div><div class="arrow">←</div>
+<div class="node"><b>GHCR</b><small>صورة التطبيق</small></div><div class="arrow">←</div>
+<div class="node"><b>ArgoCD</b><small>مزامنة Git والـCluster</small></div><div class="arrow">←</div>
+<div class="node"><b>Kubernetes</b><small>API وPostgreSQL وIngress</small></div><div class="arrow">←</div>
+<div class="node"><b>Prometheus/Grafana</b><small>مقاييس ولوحات وتنبيهات</small></div>
+</div>
+<p class="muted">آخر عنصر هو الهدف المطلوب إضافته في Phase 7، وليس إعدادًا وجدته حاليًا.</p>
+<ul><li>API للمواعيد: إضافة وعرض وحذف. المسارات <code>/health/live</code> و<code>/health/ready</code> لفحص حياة العملية وجاهزية قاعدة البيانات.</li><li>Dockerfile متعدد المراحل ويشغّل التطبيق بمستخدم غير root؛ Compose يجمع DB والترحيل والـAPI والاختبارات.</li><li>CI يعمل فحوص Gitleaks وpip-audit وBandit، يبني ويختبر، يفحص الصورة بـTrivy، وينشر إلى GHCR عند الدفع إلى <code>main</code>.</li><li>Terraform يجهز حاويات Docker محلية؛ Kubernetes يشغل التطبيق وقاعدة البيانات؛ ArgoCD يراقب manifests ويعيد الحالة لتعريف Git.</li></ul>
+</section>
+
+<section class="section" id="phases"><h2>تقييم المراحل واحدة واحدة</h2><p class="lead">«موجودة» تعني وجود ملفات قابلة للمراجعة. إثبات التشغيل يحتاج تحققًا من البيئة الفعلية.</p>
+<div class="phase"><div class="phasehead"><h3>Phase 1 — التطبيق والحاويات</h3><span class="status done">موجودة بالكود</span></div><p>FastAPI، PostgreSQL، Alembic، Dockerfile، Compose واختبارات API. <span class="tag">app/</span> <span class="tag">alembic/</span> <span class="tag">tests/</span></p></div>
+<div class="phase"><div class="phasehead"><h3>Phase 2 — CI/CD</h3><span class="status done">Workflow موجود</span></div><p><code>.github/workflows/ci.yml</code> يبني ويختبر وينشر صورة GHCR بعلامتي <code>latest</code> وSHA عند الدفع إلى main. الإعداد لا يثبت نجاح آخر تشغيل.</p></div>
+<div class="phase"><div class="phasehead"><h3>Phase 3 — DevSecOps</h3><span class="status done">الفحوص معرفة في CI</span></div><p>Gitleaks للأسرار، pip-audit للاعتماديات، Bandit لـPython، وTrivy للصورة. فشل Trivy عند HIGH/CRITICAL غير المُصلحة، وتقارير الفحص تُرفع كـArtifacts.</p></div>
+<div class="phase"><div class="phasehead"><h3>Phase 4 — Terraform / IaC</h3><span class="status partial">منفذة محليًا؛ ليس AWS فعليًا</span></div><p>Root module وmodule قابل لإعادة الاستخدام ينشئان شبكة وvolume وحاويات PostgreSQL والترحيل وAPI، مع variables وoutputs وlock file.</p><ul><li>Terraform يستخدم Docker provider. README يذكر S3 وDynamoDB عبر LocalStack، لكن لا يوجد مجلد <code>infra/terraform/localstack/</code> في ملفات المستودع الحالية؛ هذه فجوة بين الشرح والكود.</li><li>لا يظهر remote backend؛ الإعداد يستخدم الحالة المحلية الافتراضية. هذا مناسب للتعلم الفردي لكنه لا يوفر state مشتركة وقفلًا مركزيًا للفريق.</li></ul></div>
+<div class="phase"><div class="phasehead"><h3>Phase 5 — Kubernetes</h3><span class="status partial">المكونات موجودة؛ التشغيل غير مؤكد</span></div><p>Namespace وConfigMap وSecret template، PostgreSQL مع PVC، migration Job، API بنسختين وفحوص readiness/liveness، NodePort وIngress وKustomization.</p><ul><li>الصورة ثابتة <code>physio-api:tf</code> و<code>IfNotPresent</code>؛ README يطلب تحميلها يدويًا إلى Minikube. لا يوجد ربط آلي بين صورة GHCR المنتجة من CI والـmanifest.</li><li>PostgreSQL نسخة واحدة. لا توجد موارد CPU/ذاكرة أو HPA ظاهرة للـAPI. Secret الحقيقي ينشأ خارج Git؛ هذا لا يثبت وجود نظام أسرار مُدار/مُشفّر للإنتاج.</li></ul></div>
+<div class="phase"><div class="phasehead"><h3>Phase 6 — GitOps / ArgoCD</h3><span class="status partial">إعداد أساسي موجود؛ يحتاج استكمالًا</span></div><p><code>argocd/application.yaml</code> يراقب <code>feature/phase6-argocd-salah</code> والمسار <code>k8s/</code> مع automated sync وprune وselfHeal.</p><ul><li>الـDeployment يستخدم صورة محلية ثابتة. نشر صورة GHCR ذات SHA بعد نجاح CI غير موصول بتحديث manifest؛ لذلك دورة صورة CI ثم GitOps ليست آلية بالكامل.</li><li>يجب توحيد فرع ArgoCD مع الفرع المعتمد للتسليم، ثم التحقق من حالة Application: <code>Synced</code> و<code>Healthy</code>.</li><li>ملفات المستودع لا تثبت أن ArgoCD أو Cluster يعملان الآن.</li></ul></div>
+<div class="phase"><div class="phasehead"><h3>Phase 7 — Monitoring &amp; Observability</h3><span class="status missing">غير منفذة</span></div><p>لا توجد Prometheus أو Grafana أو ServiceMonitor أو endpoint <code>/metrics</code> أو لوحات خاصة بالتطبيق. Health checks الحالية لا تحفظ تاريخ الطلبات والأداء.</p></div>
+<div class="phase"><div class="phasehead"><h3>Phase 8 — Alerts, Self-Healing &amp; Finalization</h3><span class="status missing">غير منفذة</span></div><p>لا توجد PrometheusRule أو إعداد إشعارات أو Chaos Mesh experiments أو runbooks ورسومات نهائية. بعض أساسيات التعافي موجودة في Kubernetes وArgoCD، لكنها لم تُختبر.</p></div>
+</section>
+
+<section class="section" id="gaps"><h2>الفجوات المهمة وترتيبها</h2>
+<div class="tablebox"><table><thead><tr><th>الأولوية</th><th>الفجوة</th><th>الإجراء</th></tr></thead><tbody>
+<tr><td>عالية</td><td>لا توجد metrics للتطبيق، وService Kubernetes بلا label واسم منفذ واضح.</td><td>إضافة /metrics، تسمية Service port بـhttp، label للخدمة، ثم ServiceMonitor.</td></tr>
+<tr><td>عالية</td><td>ArgoCD يراقب feature branch وصورة التطبيق محلية ثابتة.</td><td>توحيد الفرع، ونشر image SHA، وتحديث manifest في Git بعد نجاح CI.</td></tr>
+<tr><td>عالية</td><td>لا توجد قواعد تنبيه أو قناة إخطار.</td><td>إنشاء PrometheusRule وربط Alertmanager بـreceiver واختبار وصول تنبيه.</td></tr>
+<tr><td>متوسطة</td><td>README يذكر LocalStack وموارد AWS غير الموجودة ضمن الملفات.</td><td>إضافة التنفيذ أو تحديث README ليطابق Docker Terraform المحلي الموجود.</td></tr>
+<tr><td>متوسطة</td><td>لا تظهر limits/requests ولا HPA للـAPI.</td><td>تحديد موارد مناسبة؛ ثم تفعيل metrics-server وHPA إن كانت ضمن متطلبات المشروع.</td></tr>
+</tbody></table></div>
+<div class="callout good"><strong>فرّق بين آليات التعافي:</strong> Kubernetes يعيد Pod ويحافظ على العدد المطلوب. ArgoCD selfHeal يعيد الموارد إلى الحالة المعرفة في Git. Alerts ترسل إشارة للمسؤول. لا واحدة من هذه تعوض backup أو تصلح بيانات مفقودة.</div>
+</section>
+
+<section class="section" id="phase7"><h2>كيفية تنفيذ Phase 7 — Monitoring &amp; Observability</h2>
+<p class="lead"><strong>الهدف:</strong> قياس التوفر والأخطاء وزمن الاستجابة وموارد Cluster، ثم عرضها في لوحات يستخدمها الفريق للتشخيص.</p>
+<h3>الخطوة 1: تثبيت Prometheus وGrafana</h3>
+<p>ابدأ بـkube-prometheus-stack؛ يجمع Prometheus وGrafana وAlertmanager وPrometheus Operator ومقاييس Kubernetes. اختر إصدار chart وسجّله؛ لا تعتمد إصدارًا عائمًا في تسليم قابل لإعادة البناء.</p>
+<pre>helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+helm repo update
+helm search repo prometheus-community/kube-prometheus-stack -l
+
+# بعد اختيار الإصدار:
+helm upgrade --install monitoring prometheus-community/kube-prometheus-stack \
+  --namespace monitoring --create-namespace \
+  --version &lt;CHART_VERSION&gt;</pre>
+<p class="muted">يمكن تثبيته أولًا بـHelm للتجربة، ثم نقل تعريفه وملف values إلى Git وربطه بـArgoCD. يُفضل Application منفصل للمراقبة بسبب دورة تحديث chart وCRDs.</p>
+<h3>الخطوة 2: إضافة مقاييس HTTP للـFastAPI</h3>
+<p>أضف <code>prometheus-client</code> إلى requirements. ركّب ASGI metrics endpoint على <code>/metrics</code>، واحسب عدد الطلبات وزمنها عبر HTTP middleware. استخدم route template بدل URL الفعلي لتجنب label منفصل لكل appointment ID، ولا تضف بيانات شخصية إلى metrics.</p>
+<pre>from time import perf_counter
+from fastapi import Request
+from prometheus_client import Counter, Histogram, make_asgi_app
+
+http_requests = Counter(
+    "physio_http_requests",
+    "HTTP requests handled by the API",
+    ["method", "route", "status"],
+)
+http_duration = Histogram(
+    "physio_http_request_duration_seconds",
+    "HTTP request duration in seconds",
+    ["method", "route"],
+)
+
+@app.middleware("http")
+async def collect_metrics(request: Request, call_next):
+    started = perf_counter()
+    response = None
+    try:
+        response = await call_next(request)
+        return response
+    finally:
+        route = request.scope.get("route")
+        route_path = getattr(route, "path", "unmatched")
+        status = str(response.status_code if response else 500)
+        http_requests.labels(request.method, route_path, status).inc()
+        http_duration.labels(request.method, route_path).observe(
+            perf_counter() - started
+        )
+
+app.mount("/metrics", make_asgi_app())</pre>
+<p class="muted">هذا مثال تأسيسي؛ راجع ترتيب تعريف التطبيق في <code>app/main.py</code>. اترك /metrics داخل الشبكة، ولا تعرضه عبر Ingress العام دون حاجة.</p>
+<h3>الخطوة 3: تعديل Service وإنشاء ServiceMonitor</h3>
+<p>الـServiceMonitor يختار labels على metadata الخاصة بـService، وليس labels التي تختار Pods. أضف <code>app: physio-api</code> إلى Service، وسمِّ المنفذ <code>http</code>، وأدرج الملف الجديد في <code>k8s/kustomization.yaml</code>.</p>
+<pre>apiVersion: v1
+kind: Service
+metadata:
+  name: physio-api
+  namespace: physio
+  labels:
+    app: physio-api
+spec:
+  selector:
+    app: physio-api
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000</pre>
+<pre>apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: physio-api
+  namespace: physio
+  labels:
+    release: monitoring
+spec:
+  namespaceSelector:
+    matchNames: [physio]
+  selector:
+    matchLabels:
+      app: physio-api
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 30s</pre>
+<p class="muted">المثال يفترض اسم Helm release هو monitoring وأن selector الخاص به يقبل release: monitoring. افحص labels الفعلية بعد التثبيت إذا استخدمت اسمًا مختلفًا. ثبّت CRD الخاص بـServiceMonitor أولًا قبل أن يطبّق ArgoCD المورد.</p>
+<h3>الخطوة 4: إنشاء لوحات ومؤشرات</h3>
+<div class="grid"><div class="card"><strong>لوحة API</strong><br><span class="muted">RPS، أخطاء 4xx/5xx، p50/p95، المسارات الأكثر استخدامًا، وحالة DB readiness.</span></div><div class="card"><strong>لوحة Kubernetes</strong><br><span class="muted">Pods الجاهزة، restarts، CPU/ذاكرة API وPostgres، PVC، واستهلاك العقدة.</span></div><div class="card"><strong>حدود وخصوصية</strong><br><span class="muted">اجعل Grafana/Prometheus داخليين عبر port-forward، وتجنب labels عالية العدد أو بيانات المرضى.</span></div></div>
+<p>ابدأ باللوحات الجاهزة في الحزمة، ثم أضف لوحة JSON للتطبيق. تحقق أن Prometheus يرى target بحالة UP وأن المقاييس تظهر بعد طلبات فعلية.</p>
+<pre>kubectl port-forward -n monitoring svc/monitoring-kube-prometheus-prometheus 9090:9090
+# افتح http://localhost:9090 وتحقق من Targets وup للـAPI
+
+kubectl port-forward -n monitoring svc/monitoring-grafana 3000:80
+# افتح http://localhost:3000، واستخرج الدخول من Secret الذي أنشأه Helm</pre>
+<ul class="check"><li>ServiceMonitor والـtarget يظهران UP.</li><li>طلبات API تظهر في request counter وlatency histogram.</li><li>لوحتا التطبيق وKubernetes تستخدمان بيانات حقيقية.</li><li>/metrics لا تكشف IDs أو بيانات شخصية، والصورة المحدثة تصل للـCluster.</li></ul>
+</section>
+
+<section class="section" id="phase8"><h2>كيفية تنفيذ Phase 8 — Alerting, Self-Healing &amp; Finalization</h2>
+<p class="lead"><strong>الهدف:</strong> اكتشاف المشكلة وإرسال إشعار قابل للتصرف، وإثبات استعادة الخدمة بتجارب محدودة، ثم تسليم توثيق قابل لإعادة الاستخدام.</p>
+<h3>1. قواعد تنبيه مخصصة</h3>
+<p>أضف موارد <code>PrometheusRule</code> إلى Git مع labels مطابقة لقاعدة Prometheus. ابدأ بعدد صغير من التنبيهات مع مدة انتظار وملخص ورابط runbook:</p>
+<div class="tablebox"><table><thead><tr><th>التنبيه</th><th>إشارة ممكنة</th><th>الاستجابة</th></tr></thead><tbody>
+<tr><td>API unavailable</td><td>الـtarget غائب أو up = 0 لدقيقتين</td><td>تحقق من ServiceMonitor وPods وEvents.</td></tr>
+<tr><td>Replicas unavailable</td><td>النسخ الجاهزة أقل من العدد المطلوب</td><td>افحص CrashLoopBackOff وImagePull وreadiness.</td></tr>
+<tr><td>ارتفاع 5xx</td><td>أكثر من 5% خلال 5 دقائق مع حجم طلبات كافٍ</td><td>راجع logs وDB وآخر إصدار.</td></tr>
+<tr><td>ارتفاع P95</td><td>يتجاوز SLO مثل ثانية واحدة</td><td>افحص استعلام DB والموارد والـload.</td></tr>
+<tr><td>مشكلة PVC</td><td>غير Bound أو المساحة قاربت الامتلاء</td><td>افحص السعة قبل حذف أو استبدال البيانات.</td></tr>
+</tbody></table></div>
+<p>مثال PromQL ابتدائي لـp95؛ عدّل العتبة بعد قياس baseline:</p>
+<pre>histogram_quantile(
+  0.95,
+  sum by (le) (
+    rate(physio_http_request_duration_seconds_bucket[5m])
+  )
+) &gt; 1</pre>
+<p class="muted">اختبر أسماء المقاييس والـlabels بعد أن يعمل ServiceMonitor؛ ثانية واحدة ليست SLO متفقًا عليه، بل مثال فقط.</p>
+<h3>2. توصيل Alertmanager بقناة إخطار</h3>
+<p>اختر قناة يستطيع الفريق اختبارها، مثل بريد أو webhook. خزّن token/password في Kubernetes Secret خارج Git. عرّف grouping للتنبيهات المتشابهة، ووقت انتظار لمنع التكرار، ومسارًا مختلفًا لـcritical، وإمكانية silence للصيانة. أرسل alert تجريبيًا وتأكد من وصوله، ثم وثّق طريقة المعالجة والكتم المؤقت.</p>
+<h3>3. توضيح التعافي الموجود وحدوده</h3>
+<div class="tablebox"><table><thead><tr><th>الآلية</th><th>الموجود الآن</th><th>دورها وحدها</th></tr></thead><tbody>
+<tr><td>Kubernetes + probes</td><td>API نسختان؛ PostgreSQL نسخة واحدة مع readiness</td><td>يعيد Pod ميتًا ويحجب غير الجاهز. لا يصلح bug ولا ينشئ backup.</td></tr>
+<tr><td>ArgoCD selfHeal</td><td>موجود في Application YAML</td><td>يعيد manifest حيًّا لمواصفات Git؛ لا يعيد بيانات ضائعة.</td></tr>
+<tr><td>Prometheus/Alertmanager</td><td>تضاف في هذه المرحلة</td><td>يرصدان ويرسلان إشعارًا؛ الإشعار ليس إصلاحًا تلقائيًا.</td></tr>
+<tr><td>Chaos experiment</td><td>غير موجود</td><td>يختبر التعافي المتوقع ويقيس زمن العودة وأثر الخدمة.</td></tr>
+</tbody></table></div>
+<div class="callout warn"><strong>حد قاعدة البيانات:</strong> PostgreSQL نسخة واحدة على PVC. إعادة إنشاء Pod لا تعني HA أو backup. التجربة المحلية لا تثبت استعادة البيانات من فقد أو تلف.</div>
+<h3>4. تجارب Chaos Mesh صغيرة على Minikube</h3>
+<p>ثبّت Chaos Mesh في namespace منفصل وتأكد أن إعداد runtime/socket يطابق Docker-based Minikube. ابدأ بقتل Pod واحدة من API؛ Deployment يفترض أن يعيد عدد النسخ إلى اثنتين. احتفظ بملف التجربة في Git داخل <code>chaos/</code>، ولا توجه التجارب لبيئة إنتاج.</p>
+<pre>helm repo add chaos-mesh https://charts.chaos-mesh.org
+helm repo update
+helm upgrade --install chaos-mesh chaos-mesh/chaos-mesh \
+  --namespace chaos-mesh --create-namespace</pre>
+<pre>apiVersion: chaos-mesh.org/v1alpha1
+kind: PodChaos
+metadata:
+  name: physio-api-pod-kill
+  namespace: chaos-mesh
+spec:
+  action: pod-kill
+  mode: one
+  selector:
+    namespaces:
+      - physio
+    labelSelectors:
+      app: physio-api</pre>
+<pre>kubectl apply -f chaos/physio-api-pod-kill.yaml
+kubectl get pods -n physio -w
+kubectl get events -n physio --sort-by=.lastTimestamp
+# بعد ملاحظة رجوع النسخ واستقرار التنبيهات:
+kubectl delete -f chaos/physio-api-pod-kill.yaml</pre>
+<p><strong>معيار نجاح:</strong> Pod جديدة تظهر، العدد الجاهز يعود إلى 2، الخدمة تستمر عبر النسخة السليمة، Prometheus يلتقط الانقطاع إذا استمر، يصل alert واحد، وrunbook يشرح المعالجة. سجّل زمن التعافي والطلبات الفاشلة. يمكن بعد ذلك تجربة توقف DB قصير منفصل؛ توقّع فشل الطلبات أثناءه ثم افحص عودة readiness بعد إيقاف التجربة.</p>
+<h3>5. مستندات التسليم</h3>
+<ul><li>مخطط معماري: Git → CI/security → GHCR → ArgoCD → Kubernetes → Prometheus/Grafana/Alertmanager.</li><li>مخطط تسلسل نشر يشرح من يبني الصورة وكيف يُحدث tag في Git قبل sync.</li><li>README من جهاز نظيف مع prerequisites وإصدارات الأدوات وأوامر التشغيل والوصول المحلي.</li><li>Runbook لكل alert: العلامة، الفحوص، التصرف، وطريقة إغلاق التنبيه.</li><li>أدلة: CI run، صورة GHCR، ArgoCD Synced/Healthy، target، dashboards، alert تجريبي، ونتيجة Chaos.</li><li>حدود التشغيل: Minikube محلي، DB نسخة واحدة، backup/DR غير مثبت، وخطة الانتقال لـAWS.</li></ul>
+</section>
+
+<section class="section" id="done"><h2>معايير إكمال المشروع</h2>
+<ul class="check"><li>مسار إصدار واضح: commit → CI وفحوص → image بعلامة SHA → تحديث Git → ArgoCD Synced/Healthy.</li><li>Prometheus يجمع مقاييس API وKubernetes؛ لوحتا Grafana تعرضان بيانات فعلية.</li><li>تنبيهات الانقطاع و5xx وp95 وPods تصل إلى receiver مختبر.</li><li>Pod kill يعيد API إلى نسختين جاهزتين، مع قياس زمن التعافي وتأثيره.</li><li>تجربة DB تُظهر readiness والتنبيه ثم عودة الخدمة، ويُذكر أنها ليست backup/DR test.</li><li>README والرسومات وrunbooks تطابق الملفات والفروع والإصدارات الفعلية.</li></ul>
+<div class="callout good"><strong>ترتيب التنفيذ:</strong> 1) أكمل ربط صورة CI بـGitOps في Phase 6. 2) أضف metrics وServiceMonitor واللوحات. 3) أضف قواعد Alertmanager وChaos experiments والوثائق. بهذا يمكن ربط كل تنبيه وتجربة بإصدار محدد.</div>
+</section>
+
+<section class="section" id="refs"><h2>ملفات المشروع ومراجع التنفيذ</h2>
+<h3>الملفات التي بُني عليها التحليل</h3><div class="links"><a href="README.md">README</a><a href=".github/workflows/ci.yml">CI workflow</a><a href="app/main.py">FastAPI</a><a href="k8s/api.yaml">Kubernetes API</a><a href="k8s/kustomization.yaml">Kustomization</a><a href="argocd/application.yaml">ArgoCD Application</a><a href="infra/terraform/docker/main.tf">Terraform root</a><a href="infra/terraform/docker/modules/physio-stack/main.tf">Terraform module</a></div>
+<h3>وثائق رسمية</h3><ul>
+<li><a href="https://github.com/prometheus-community/helm-charts/tree/main/charts/kube-prometheus-stack" target="_blank" rel="noopener">kube-prometheus-stack: المكونات والتثبيت</a></li>
+<li><a href="https://prometheus.github.io/client_python/" target="_blank" rel="noopener">Prometheus Python Client</a> و<a href="https://prometheus.github.io/client_python/exporting/http/fastapi-gunicorn/" target="_blank" rel="noopener">FastAPI metrics export</a></li>
+<li><a href="https://prometheus-operator.dev/docs/platform/troubleshooting/" target="_blank" rel="noopener">تشخيص اكتشاف ServiceMonitor</a></li>
+<li><a href="https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/" target="_blank" rel="noopener">Prometheus alerting rules</a> و<a href="https://prometheus.io/docs/alerting/latest/alertmanager/" target="_blank" rel="noopener">Alertmanager</a></li>
+<li><a href="https://kubernetes.io/docs/concepts/workloads/pods/probes/" target="_blank" rel="noopener">Kubernetes probes</a></li>
+<li><a href="https://chaos-mesh.org/docs/next/production-installation-using-helm/" target="_blank" rel="noopener">تثبيت Chaos Mesh</a> و<a href="https://chaos-mesh.org/docs/simulate-pod-chaos-on-kubernetes/" target="_blank" rel="noopener">PodChaos</a></li>
+</ul>
+</section>
+</main></div>
+<footer class="foot">أُعد التقرير من قراءة نسخة المستودع المحلية. حالة التشغيل الفعلية تتطلب فحص Cluster وArgoCD وآخر GitHub Actions run.</footer>
+</body></html>

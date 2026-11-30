@@ -18,7 +18,16 @@ spec:
           image: physio-api:tf
           imagePullPolicy: IfNotPresent
           ports:
-            - containerPort: 8000
+            - name: http
+              containerPort: 8000
+              protocol: TCP
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
           envFrom:
             - configMapRef:
                 name: physio-config
@@ -30,13 +39,13 @@ spec:
           readinessProbe:
             httpGet:
               path: /health/ready
-              port: 8000
+              port: http
             initialDelaySeconds: 10
             periodSeconds: 10
           livenessProbe:
             httpGet:
               path: /health/live
-              port: 8000
+              port: http
             initialDelaySeconds: 15
             periodSeconds: 15
 ---
@@ -45,11 +54,14 @@ kind: Service
 metadata:
   name: physio-api
   namespace: physio
+  labels:
+    app: physio-api
 spec:
   type: NodePort
   selector:
     app: physio-api
   ports:
-    - port: 8000
+    - name: http
+      port: 8000
       targetPort: 8000
       nodePort: 30001

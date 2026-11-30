@@ -65,7 +65,7 @@ An end-to-end DevSecOps platform built around a real application: a **Physio App
 | Testing | pytest (10 automated API tests, isolated test database) |
 | Infrastructure as Code | Terraform (Docker provider + reusable module), LocalStack (AWS provider) |
 | Orchestration | Kubernetes (Minikube), NGINX Ingress |
-| Roadmap | ArgoCD (GitOps), Prometheus + Grafana, Chaos Mesh |
+| Observability & resilience | Prometheus + Grafana + Alertmanager, Chaos Mesh |
 
 ---
 
@@ -101,6 +101,10 @@ DEPI_Devops_Project/
 ├── argocd/
 │   ├── application.yaml           # GitOps source and sync policy
 │   └── README.md                  # ArgoCD installation notes
+├── chaos/                         # Manual, local-only Chaos Mesh experiments
+├── docs/
+│   ├── phase-7-8-operations.md   # Monitoring and chaos setup guide
+│   └── runbooks/                 # Alert response instructions
 ├── requirements.txt
 └── .env.example
 ```
@@ -117,8 +121,8 @@ DEPI_Devops_Project/
 | 4 | Infrastructure as Code | Done | Terraform root module + reusable `physio-stack` module (Docker provider): network, persistent volume, Postgres, migration container, API container. Variables, sensitive tfvars (git-ignored), outputs, committed lock file. AWS-syntax resources (S3, DynamoDB) via the official AWS provider against LocalStack |
 | 5 | Container Orchestration | Done | Kubernetes on Minikube: namespace, ConfigMap/Secret strategy, Postgres with PVC, migrations as a Job, API Deployment (2 replicas) with readiness/liveness probes, NodePort Service, NGINX Ingress, scaling and self-healing |
 | 6 | GitOps (ArgoCD) | In progress | ArgoCD Application for Minikube, automated sync from this feature branch, pruning and self-healing |
-| 7 | Monitoring & Observability | Upcoming | Prometheus + Grafana (kube-prometheus-stack), metrics and dashboards |
-| 8 | Alerting & Resilience | Upcoming | Alertmanager alerts, self-healing tests, chaos engineering (Chaos Mesh), final documentation and architecture diagrams |
+| 7 | Monitoring & Observability | In progress | FastAPI metrics endpoint, ServiceMonitor, starter Prometheus rules; install kube-prometheus-stack and create dashboards using `docs/phase-7-8-operations.md` |
+| 8 | Alerting & Resilience | In progress | Starter alerts and a manual API pod-kill experiment; configure an Alertmanager receiver, run the experiment, capture evidence, and finish diagrams/runbooks |
 
 ---
 
