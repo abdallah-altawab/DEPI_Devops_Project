@@ -1,0 +1,20 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: physio
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/abdallah-altawab/DEPI_Devops_Project.git
+    targetRevision: feature/phase6-argocd-salah
+    path: k8s
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: physio
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
