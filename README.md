@@ -96,7 +96,11 @@ DEPI_Devops_Project/
 │   ├── postgres.yaml             # PVC + Deployment + Service
 │   ├── migrate-job.yaml          # Alembic migrations as a Job
 │   ├── api.yaml                  # API (2 replicas, probes) + NodePort Service
-│   └── ingress.yaml              # NGINX ingress (physio.local)
+│   ├── ingress.yaml              # NGINX ingress (physio.local)
+│   └── kustomization.yaml        # Resources managed by ArgoCD
+├── argocd/
+│   ├── application.yaml           # GitOps source and sync policy
+│   └── README.md                  # ArgoCD installation notes
 ├── requirements.txt
 └── .env.example
 ```
@@ -112,7 +116,7 @@ DEPI_Devops_Project/
 | 3 | DevSecOps | Done | Gitleaks (secrets), pip-audit (dependencies), Bandit (static analysis), Trivy (image scan, gates the pipeline on HIGH/CRITICAL), reports uploaded as artifacts |
 | 4 | Infrastructure as Code | Done | Terraform root module + reusable `physio-stack` module (Docker provider): network, persistent volume, Postgres, migration container, API container. Variables, sensitive tfvars (git-ignored), outputs, committed lock file. AWS-syntax resources (S3, DynamoDB) via the official AWS provider against LocalStack |
 | 5 | Container Orchestration | Done | Kubernetes on Minikube: namespace, ConfigMap/Secret strategy, Postgres with PVC, migrations as a Job, API Deployment (2 replicas) with readiness/liveness probes, NodePort Service, NGINX Ingress, scaling and self-healing |
-| 6 | GitOps (ArgoCD) | Upcoming | ArgoCD on the same cluster, automated sync from this repo, self-healing and rollbacks |
+| 6 | GitOps (ArgoCD) | In progress | ArgoCD Application for Minikube, automated sync from this feature branch, pruning and self-healing |
 | 7 | Monitoring & Observability | Upcoming | Prometheus + Grafana (kube-prometheus-stack), metrics and dashboards |
 | 8 | Alerting & Resilience | Upcoming | Alertmanager alerts, self-healing tests, chaos engineering (Chaos Mesh), final documentation and architecture diagrams |
 
@@ -122,7 +126,7 @@ DEPI_Devops_Project/
 
 - Windows with **WSL2 (Ubuntu)** and **Docker Desktop** (WSL integration enabled)
 - **Terraform** >= 1.5 (`terraform version`)
-- **kubectl** and **Minikube** (`minikube version`)
+- **kubectl**, **Minikube**, and **Helm** (`kubectl version --client`, `minikube version`, `helm version`)
 - Git
 
 > Work from the WSL native filesystem (`~/DEPI_Devops_Project`), not from `/mnt/<drive>`: builds and Terraform operations are much faster and more reliable there.
@@ -211,6 +215,49 @@ Scaling and self-healing:
 kubectl scale deployment physio-api -n physio --replicas=3
 kubectl delete pod -n physio -l app=physio-api   # Kubernetes recreates them automatically
 ```
+
+---
+
+## Quickstart - GitOps path (Phase 6)
+
+Start Minikube and install ArgoCD with Helm:
+
+```bash
+minikube start --driver=docker
+helm repo add argo https://argoproj.github.io/argo-helm
+helm repo update
+kubectl create namespace argocd
+helm install argocd argo/argo-cd --namespace argocd
+```
+
+Create the database Secret out of band (never commit its value), and ensure the
+`physio-api:tf` image is available to Minikube. Then register the application:
+
+```bash
+docker build -t physio-api:tf .
+minikube image load physio-api:tf
+kubectl create namespace physio --dry-run=client -o yaml | kubectl apply -f -
+kubectl create secret generic physio-secret -n physio \
+  --from-literal=POSTGRES_PASSWORD='<your-password>'
+kubectl apply -f argocd/application.yaml
+kubectl get applications -n argocd
+kubectl get pods -n physio
+```
+
+The Application watches `feature/phase6-argocd-salah` at `k8s/`, deploying to `physio`. Automated sync,
+pruning, and self-healing are enabled. `k8s/kustomization.yaml` lists the
+manifests ArgoCD manages; `secret.example.yaml` is deliberately excluded.
+
+Verify self-healing by changing the API replica count and waiting for ArgoCD to
+restore the Git value (2):
+
+```bash
+kubectl scale deployment physio-api -n physio --replicas=3
+kubectl get deployment physio-api -n physio -w
+```
+
+The deployment should return to 2 replicas. Check sync status with
+`kubectl get application physio -n argocd`.
 
 ---
 
