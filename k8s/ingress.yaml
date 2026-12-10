@@ -3,7 +3,10 @@ kind: Ingress
 metadata:
   name: physio-ingress
   namespace: physio
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
 spec:
+  ingressClassName: nginx
   rules:
     - host: physio.local
       http:

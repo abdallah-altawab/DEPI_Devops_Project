@@ -3,6 +3,13 @@
 Commands assume the current Kubernetes context is the project's local Minikube
 cluster.
 
+For the current release procedure use `docs/kubernetes-deployment.md`. Do not
+assume that reverting an image also reverts the schema: exact-head readiness
+will reject an older image after a newer migration. Never run a blind Alembic
+downgrade. Confirm revision compatibility and use the reviewed backup/recovery
+plan for an incompatible change. HPA may legitimately maintain more than two
+replicas; two is the configured minimum, not a fixed desired count.
+
 ## API target unavailable
 
 1. Check pods and events: `kubectl get pods -n physio` and

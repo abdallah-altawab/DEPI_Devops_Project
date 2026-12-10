@@ -3,6 +3,8 @@ kind: ConfigMap
 metadata:
   name: physio-config
   namespace: physio
+  annotations:
+    argocd.argoproj.io/sync-wave: "-3"
 data:
   POSTGRES_DB: "physio_db"
   POSTGRES_USER: "physio_user"

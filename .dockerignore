@@ -12,3 +12,11 @@ __pycache__
 .idea
 .vscode
 alembic/versions/__pycache__
+**/.terraform
+**/*.tfstate
+**/*.tfstate.*
+**/*.tfplan
+**/*.tfvars
+**/.kubeconfig
+.coverage
+.validation_test_db

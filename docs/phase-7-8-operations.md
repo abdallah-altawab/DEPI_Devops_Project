@@ -1,5 +1,10 @@
 # Phase 7 and 8: local operations guide
 
+Use `docs/kubernetes-deployment.md` for the current base/local/monitoring overlay
+release sequence. Monitoring CRDs are no longer required by the base. Select
+the monitoring overlay only after installing them. Historical references below
+to the entire `k8s/` directory should not be used as a release shortcut.
+
 This guide targets Minikube. Install the chart first so its CRDs exist before
 ArgoCD applies the ServiceMonitor and rules from `k8s/`. Record the selected
 chart version for reproducibility.

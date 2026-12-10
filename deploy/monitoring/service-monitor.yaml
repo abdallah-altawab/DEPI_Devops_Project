@@ -1,0 +1,19 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: physio-api
+  namespace: physio
+  labels:
+    release: monitoring
+spec:
+  namespaceSelector:
+    matchNames:
+      - physio
+  selector:
+    matchLabels:
+      app: physio-api
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 30s
+      scrapeTimeout: 10s

@@ -3,24 +3,66 @@ kind: Job
 metadata:
   name: physio-migrate
   namespace: physio
+  annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/sync-wave: "-1"
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
 spec:
-  backoffLimit: 3
+  activeDeadlineSeconds: 300
+  backoffLimit: 2
   template:
     metadata:
       labels:
         app: physio-migrate
     spec:
+      serviceAccountName: physio-migrate
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      volumes:
+        - name: tmp
+          emptyDir: {}
       restartPolicy: Never
+      initContainers:
+        - name: wait-for-db
+          image: postgres:16
+          command: [sh, -ec, 'until pg_isready -h "$POSTGRES_HOST" -p "$POSTGRES_PORT" -U "$POSTGRES_USER" -d "$POSTGRES_DB"; do sleep 2; done']
+          envFrom:
+            - configMapRef:
+                name: physio-config
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 999
+            runAsGroup: 999
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {cpu: 100m, memory: 64Mi}
       containers:
         - name: migrate
-          image: physio-api:tf
+          image: ghcr.io/abdallah-altawab/depi_devops_project:RELEASE_REQUIRED
           imagePullPolicy: IfNotPresent
           command: ["alembic", "upgrade", "head"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 256Mi}
           envFrom:
             - configMapRef:
                 name: physio-config
             - secretRef:
                 name: physio-secret
-          env:
-            - name: DATABASE_URL
-              value: "postgresql+psycopg://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@$(POSTGRES_HOST):$(POSTGRES_PORT)/$(POSTGRES_DB)"

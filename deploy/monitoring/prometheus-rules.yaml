@@ -1,0 +1,47 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: physio-api-alerts
+  namespace: physio
+  labels:
+    release: monitoring
+spec:
+  groups:
+    - name: physio-api.availability
+      rules:
+        - alert: PhysioApiTargetUnavailable
+          expr: absent(up{namespace="physio", service="physio-api"}) or up{namespace="physio", service="physio-api"} == 0
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: Physio API metrics target is unavailable
+            description: Prometheus cannot scrape the Physio API for at least 2 minutes.
+            runbook_url: https://github.com/abdallah-altawab/DEPI_Devops_Project/blob/main/docs/runbooks/physio-api.md
+        - alert: PhysioApiReplicasUnavailable
+          expr: kube_deployment_status_replicas_available{namespace="physio", deployment="physio-api"} < 2
+          for: 3m
+          labels:
+            severity: warning
+          annotations:
+            summary: Physio API has fewer than two available replicas
+            description: Check pod events, image pulls, resource limits, and readiness probes.
+            runbook_url: https://github.com/abdallah-altawab/DEPI_Devops_Project/blob/main/docs/runbooks/physio-api.md
+        - alert: PhysioApiHigh5xxRate
+          expr: (sum(rate(physio_http_requests_total{status=~"5.."}[5m])) / clamp_min(sum(rate(physio_http_requests_total[5m])), 0.1)) > 0.05
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: Physio API 5xx rate is above 5 percent
+            description: More than 5 percent of observed requests returned 5xx for 5 minutes.
+            runbook_url: https://github.com/abdallah-altawab/DEPI_Devops_Project/blob/main/docs/runbooks/physio-api.md
+        - alert: PhysioApiHighP95Latency
+          expr: histogram_quantile(0.95, sum by (le) (rate(physio_http_request_duration_seconds_bucket[5m]))) > 1
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: Physio API p95 latency exceeds one second
+            description: The observed p95 request latency has exceeded the initial 1 second threshold for 5 minutes.
+            runbook_url: https://github.com/abdallah-altawab/DEPI_Devops_Project/blob/main/docs/runbooks/physio-api.md

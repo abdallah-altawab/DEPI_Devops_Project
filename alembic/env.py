@@ -1,8 +1,8 @@
 
-import os
 
 from alembic import context
-from sqlalchemy import engine_from_config, pool
+from sqlalchemy import create_engine, pool
+from app.db_settings import database_url
 
 from app.database import Base
 from app import models
@@ -13,7 +13,7 @@ target_metadata = Base.metadata
 
 
 def get_database_url():
-    return os.environ["DATABASE_URL"]
+    return database_url()
 
 
 def run_migrations_offline():
@@ -30,12 +30,8 @@ def run_migrations_offline():
 
 
 def run_migrations_online():
-    configuration = config.get_section(config.config_ini_section)
-    configuration["sqlalchemy.url"] = get_database_url()
-
-    connectable = engine_from_config(
-        configuration,
-        prefix="sqlalchemy.",
+    connectable = create_engine(
+        get_database_url(),
         poolclass=pool.NullPool,
     )
 

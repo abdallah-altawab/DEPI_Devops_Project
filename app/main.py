@@ -1,4 +1,5 @@
 
+import logging
 from time import perf_counter
 
 from fastapi import Depends, FastAPI, HTTPException, Request, status
@@ -9,6 +10,9 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import Appointment
 from app.schemas import AppointmentCreate, AppointmentResponse
+from app.schema_health import schema_is_current
+
+logger = logging.getLogger(__name__)
 
 
 app = FastAPI(
@@ -67,14 +71,17 @@ def liveness():
 def readiness(db: Session = Depends(get_db)):
     try:
         db.execute(text("SELECT 1"))
+        if not schema_is_current(db.connection()):
+            raise RuntimeError("Schema does not match this application release")
         return {
             "status": "ready",
             "database": "connected",
         }
     except Exception:
+        logger.warning("Database readiness check failed")
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Database unavailable",
+            detail="Database or schema unavailable",
         )
 
 

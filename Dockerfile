@@ -52,6 +52,9 @@ USER root
 RUN pip install --no-cache-dir pytest==8.3.5 httpx==0.28.1
 
 COPY tests/ ./tests/
+COPY k8s/ ./k8s/
+COPY argocd/ ./argocd/
+COPY deploy/ ./deploy/
 
 RUN chown -R appuser:appuser /app
 
