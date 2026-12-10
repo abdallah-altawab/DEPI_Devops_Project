@@ -1,4 +1,3 @@
-@'
 # Secrets
 .env
 .env.*
@@ -21,7 +20,6 @@ Thumbs.db
 
 # Local database data
 postgres_data/
-'@ | Set-Content .gitignore
 
 .terraform/
 *.tfstate
@@ -30,3 +28,9 @@ postgres_data/
 !*.tfvars.example
 crash.log
 *.tfplan
+.coverage
+htmlcov/
+.validation_test_db
+**/.kubeconfig/
+*.tfvars.json
+crash.*.log

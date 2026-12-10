@@ -1,12 +1,12 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
-
 resources:
   - namespace.yaml
+  - serviceaccounts.yaml
+  - rbac.yaml
+  - network-policies.yaml
   - configmap.yaml
   - postgres.yaml
   - migrate-job.yaml
   - api.yaml
-  - ingress.yaml
-  - service-monitor.yaml
-  - prometheus-rules.yaml
+  - hpa.yaml
