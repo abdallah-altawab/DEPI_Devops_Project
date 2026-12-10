@@ -44,13 +44,13 @@ Use a fresh clone and isolated DB/namespace; record commit, image digest, tool v
 | Check | Pass condition | Runtime status |
 |---|---|---|
 | PostgreSQL startup delayed | Migration waits within bounded timeout | Pending |
-| Migration intentionally fails on disposable deployment | New API not published/ready; logs explain failure | User verified Terraform/Docker failure and recovery; Kubernetes pending |
+| Migration intentionally fails on disposable deployment | New API not published/ready; logs explain failure | Terraform/Docker verified; Kubernetes manual gate failure/recovery verified; ArgoCD pending |
 | Blank database | Alembic upgrades; API create/read/delete smoke tests pass | SQLite and user-operated PostgreSQL verified; Update endpoint absent |
 | Unchanged infrastructure | Post-apply plan is `No changes` | User verified exit 0 on successful and recovered Docker stacks |
 | Fresh teammate clone | Documented setup succeeds without personal paths/local images | Pending |
-| Metrics/HPA under bounded load | Metrics available; replicas rise and fall after stabilization | Pending |
-| RBAC | Read-only operator allowed reads, denied mutation and Secrets | Pending |
-| NetworkPolicy | Approved paths succeed; unrelated Pod cannot reach DB | Pending |
+| Metrics/HPA under bounded load | Metrics available; replicas rise and fall after stabilization | Passed: 2 -> 5 -> 2 replicas |
+| RBAC | Read-only operator allowed reads, denied mutation and Secrets | Passed with impersonation; temporary binding removed |
+| NetworkPolicy | Approved paths succeed; unrelated Pod cannot reach DB | Passed for database TCP allow/deny and DNS; unauthorized API access not tested |
 | Persistence/recovery | Backup restored on disposable storage and data verified | Pending |
 
 No cloud billing account is required for these local-team tests. Do not represent this as a deployed AWS platform or a guaranteed error-free production system.
@@ -58,3 +58,15 @@ No cloud billing account is required for these local-team tests. Do not represen
 Later user-operated WSL2 results supersede initial assistant-side Docker
 availability limits for the Docker path only. See `terraform-validation.md` for
 the evidence, build-context workaround, observed failure gate and recovery.
+
+## Later Kubernetes validation (2026-12-11)
+
+The earlier editing-session Docker availability statement is historical.
+Subsequent user-operated WSL2 Docker results are documented in
+`terraform-validation.md`; Kubernetes runtime results are documented in
+`kubernetes-deployment.md`, under "User-operated Kubernetes runtime evidence".
+
+Kubernetes manual migration failure/recovery, HPA scale-up/down, scoped RBAC,
+database TCP NetworkPolicy enforcement, and sampled API runtime security checks
+were verified. ArgoCD sync behavior and teammate clean-clone validation remain
+unverified. These results do not establish production readiness or AWS deployment.

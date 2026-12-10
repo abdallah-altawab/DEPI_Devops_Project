@@ -184,7 +184,7 @@ omits replicas; Argo ignores /spec/replicas with RespectIgnoreDifferences=true.
 Use a bounded, authorized load generator against the configured Ingress on an
 isolated test cluster. Root/health endpoints may not consume enough CPU to
 trigger scaling; use representative requests and do not alter metrics to fake
-success. Watch `kubectl get hpa,pods -n physio -w` and record request rate,
+success. Watch `kubectl get hpa -n physio -w` and record request rate,
 latency/errors, CPU, desired/current/ready replica counts and HPA events. Stop
 load; allow at least the 300-second downscale stabilization window plus controller
 sampling before judging convergence to 2. Five replicas still share the same
@@ -211,6 +211,221 @@ Current validation status:
 - The hostname/IP mapping and trust ConfigMap are cluster-specific runtime
   configuration, not portable defaults; regenerate and verify them for a
   different or recreated cluster.
-- Application deployment on the new cluster, PVC permissions, HPA load tests,
-  RBAC/NetworkPolicy negative tests and clean-teammate-clone validation
-  remain pending.
+- Application deployment and migration completed on a new PVC.
+- HPA scale-up/down, scoped RBAC, and database NetworkPolicy allow/deny
+  tests passed. See the runtime evidence below.
+- Clean-teammate-clone validation remains pending.
+
+
+## User-operated Kubernetes runtime evidence (2026-12-11)
+
+Environment: Ubuntu 24.04 WSL2, Minikube context `depi-test`, Calico,
+Kubernetes v1.37.0. Repository configuration: merge commit `69048e4`.
+Published application image source revision:
+`99cf0906dd6477ad3b7266d20c60e334db3e0b99`.
+
+API and migration image:
+`ghcr.io/abdallah-altawab/depi_devops_project@sha256:c70fd2b2a910ce2d6edcd406fbb50732398e2cc404b72bfc12803f7e5d79af8b`
+
+### Deployment and scaling
+
+- PostgreSQL ran on a newly provisioned Bound PVC.
+- Initial migration Job completed; API liveness and database/schema readiness
+  returned success.
+- Ingress routing succeeded using Host `physio.local` through a localhost
+  port-forward to the ingress controller.
+- Metrics Server APIService became Available with kubelet TLS verification
+  enabled and an explicitly verified lab-specific public certificate bundle.
+- Bounded read-only load completed 35,459 successful requests with zero
+  observed request errors in 180.1 seconds (approximately 196.9 requests/sec).
+- HPA events recorded scale-up from 2 to 5 replicas above the CPU target,
+  then scale-down to 2 after load stopped and stabilization elapsed.
+- These observations are not a latency benchmark or a production capacity claim.
+
+### Security checks
+
+- Application ServiceAccounts were denied listing Pods, reading Secrets,
+  and creating Deployments.
+- A temporary observer binding allowed Pod reads in physio and denied
+  Pod deletion, Secret reads, and Pod reads in kube-system.
+  The temporary binding was removed.
+- A disposable unlabelled Pod resolved PostgreSQL DNS but its TCP connection
+  to PostgreSQL timed out. The same Pod connected successfully after receiving
+  the permitted migration-client label. The Pod was then deleted.
+- The TCP test did not authenticate to PostgreSQL and did not test denied API
+  access. Pod-label identity depends on restricting Pod creation/relabeling.
+- One API Pod passed runtime checks for non-root execution, read-only root
+  filesystem, NoNewPrivs, zero effective capabilities, and no mounted
+  ServiceAccount token.
+
+### Isolated migration failure and recovery
+
+- Tests used namespace `physio-migration-test`, a separate database Secret,
+  and a new PVC; no production-like application credentials were copied.
+- Alembic targeted the nonexistent revision
+  `depi_intentional_missing_revision` and exited with code 255.
+- The manual gate detected Job failure and did not deploy the test API.
+- A separate recovery Job ran the original `alembic upgrade head`,
+  completed with exit code 0, and only then did the manual gate deploy
+  the test API. Its rollout and readiness check passed.
+- The original physio application remained Ready at the recorded checkpoints.
+  Continuous availability throughout the experiment was not measured.
+- This verifies the manual lab gate, not native Kubernetes dependency ordering
+  or ArgoCD sync behavior. The failure occurred during revision resolution,
+  not midway through a SQL migration.
+
+### Remaining acceptance
+
+- Coordinate ArgoCD full-sync failure/ordering verification with the Phase 6 owner.
+- Validate delayed database startup and failed upgrades with existing replicas.
+- Metrics Server trust preparation is documented and tested on the existing cluster; verify it on a teammate machine.
+- Run the clean-clone procedure on a teammate machine.
+- Rehearse backup/restore before using real data.
+
+## Single-node Minikube kubelet TLS trust
+
+Use this lab-only procedure when Metrics Server reports kubelet certificate
+validation errors and the kubelet uses a separate self-signed CA.
+Do not apply it to production or multi-node clusters. Prefer properly issued
+and rotated kubelet serving certificates outside this disposable lab.
+
+Requirements: Bash, Python 3, OpenSSL, kubectl and Minikube. Metrics Server
+v0.8.0 must already be installed from this repository. No Python packages
+are required for the commands below.
+
+Choose the existing Minikube profile and matching kubectl context explicitly.
+Do not copy another teammate's certificate, IP address or kubeconfig.
+
+Run the following block from the repository root. It reads only the public
+kubelet certificate bundle through authenticated Minikube SSH, verifies its
+hostname and trust chain, and prepares a local patch. It does not read keys.
+
+```bash
+(
+set -eu
+umask 077
+
+PROFILE="depi-test"
+CONTEXT="depi-test"
+WORK="$(mktemp -d "$HOME/physio-metrics-trust.XXXXXX")"
+
+kubectl --context="$CONTEXT" get nodes -o json > "$WORK/nodes.json"
+minikube -p "$PROFILE" ip > "$WORK/profile-ip.txt"
+
+python3 - "$WORK" <<'PY'
+import ipaddress
+import json
+import sys
+from pathlib import Path
+
+work = Path(sys.argv[1])
+nodes = json.loads((work / "nodes.json").read_text())["items"]
+assert len(nodes) == 1, "Only single-node Minikube is supported"
+addresses = {
+    item["type"]: item["address"]
+    for item in nodes[0]["status"]["addresses"]
+}
+hostname = addresses["Hostname"]
+ip = addresses["InternalIP"]
+assert hostname and all(c.isalnum() or c in ".-" for c in hostname)
+ipaddress.ip_address(ip)
+assert ip == (work / "profile-ip.txt").read_text().strip(), (
+    "Profile/context mismatch; stop without patching"
+)
+(work / "hostname.txt").write_text(hostname)
+(work / "ip.txt").write_text(ip)
+PY
+
+HOSTNAME="$(cat "$WORK/hostname.txt")"
+NODE_IP="$(cat "$WORK/ip.txt")"
+
+minikube -p "$PROFILE" ssh -- \
+  "sudo cat /var/lib/kubelet/pki/kubelet.crt" \
+  > "$WORK/kubelet-public.crt"
+
+openssl verify \
+  -CAfile "$WORK/kubelet-public.crt" \
+  -verify_hostname "$HOSTNAME" \
+  "$WORK/kubelet-public.crt"
+
+kubectl --context="$CONTEXT" -n kube-system create configmap \
+  physio-lab-kubelet-trust \
+  --from-file=ca.crt="$WORK/kubelet-public.crt" \
+  --dry-run=client -o yaml > "$WORK/trust-configmap.yaml"
+
+python3 - "$HOSTNAME" "$NODE_IP" "$WORK" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+hostname, ip, directory = sys.argv[1:]
+patch = {
+    "spec": {"template": {"spec": {
+        "hostAliases": [{"ip": ip, "hostnames": [hostname]}],
+        "volumes": [{
+            "name": "kubelet-trust",
+            "configMap": {"name": "physio-lab-kubelet-trust"},
+        }],
+        "containers": [{
+            "name": "metrics-server",
+            "args": [
+                "--cert-dir=/tmp",
+                "--secure-port=10250",
+                "--kubelet-preferred-address-types=Hostname,InternalIP,ExternalIP",
+                "--kubelet-use-node-status-port",
+                "--metric-resolution=15s",
+                "--kubelet-certificate-authority=/etc/kubelet-trust/ca.crt",
+            ],
+            "volumeMounts": [{
+                "name": "kubelet-trust",
+                "mountPath": "/etc/kubelet-trust",
+                "readOnly": True,
+            }],
+        }],
+    }}}
+}
+Path(directory, "patch.json").write_text(json.dumps(patch, indent=2))
+PY
+
+printf 'Prepared files in: %s\n' "$WORK"
+printf 'Context=%s Hostname=%s IP=%s\n' "$CONTEXT" "$HOSTNAME" "$NODE_IP"
+)
+```
+
+Stop on any failure. Review the generated files and selected context before
+applying. Set WORK to the printed directory in your current terminal.
+The patch replaces the Metrics Server argument list and hostAliases; review
+any existing customizations before using it.
+
+```bash
+# Replace the example path with the directory printed above:
+WORK="/home/YOUR_USER/physio-metrics-trust.ACTUAL_SUFFIX"
+CONTEXT="depi-test"
+
+kubectl --context="$CONTEXT" -n kube-system apply \
+  -f "$WORK/trust-configmap.yaml"
+
+kubectl --context="$CONTEXT" -n kube-system patch deployment metrics-server \
+  --type=strategic --patch-file="$WORK/patch.json"
+
+kubectl --context="$CONTEXT" -n kube-system rollout status \
+  deployment/metrics-server --timeout=180s
+
+kubectl --context="$CONTEXT" wait apiservice/v1beta1.metrics.k8s.io \
+  --for=condition=Available --timeout=180s
+
+kubectl --context="$CONTEXT" top nodes
+```
+
+Never use --kubelet-insecure-tls as the shared default. Do not commit generated
+cluster certificates or patches. Reinspect and regenerate the trust material
+after cluster recreation, certificate rotation or node address changes.
+Reapplying the upstream Metrics Server manifest can overwrite these runtime
+customizations; recheck the Deployment after upgrades.
+
+The documented parameterized procedure was executed successfully on the
+existing depi-test cluster on 2026-12-11: public certificate verification passed,
+Metrics Server rollout completed, the metrics APIService became Available,
+kubectl top nodes returned metrics, and HPA reported CPU utilization.
+A clean teammate-machine test remains pending; this does not establish
+compatibility with every Minikube configuration.
