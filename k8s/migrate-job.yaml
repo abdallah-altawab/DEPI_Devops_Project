@@ -29,7 +29,7 @@ spec:
       restartPolicy: Never
       initContainers:
         - name: wait-for-db
-          image: postgres:16
+          image: postgres:16.16-bookworm@sha256:cd0e9518bda5f2ea667ff84d22795d089720c883f288e215d97ce57437e8ef37
           command: [sh, -ec, 'until pg_isready -h "$POSTGRES_HOST" -p "$POSTGRES_PORT" -U "$POSTGRES_USER" -d "$POSTGRES_DB"; do sleep 2; done']
           envFrom:
             - configMapRef:

@@ -2,7 +2,7 @@
 # =========================
 # Stage 1: Builder
 # =========================
-FROM python:3.12-slim AS builder
+FROM python:3.12.16-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS builder
 
 WORKDIR /build
 
@@ -14,7 +14,7 @@ RUN pip install --no-cache-dir --prefix=/install -r requirements.txt
 # =========================
 # Stage 2: Runtime
 # =========================
-FROM python:3.12-slim AS runtime
+FROM python:3.12.16-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS runtime
 
 # Update Debian OS packages to reduce known vulnerabilities
 RUN apt-get update \

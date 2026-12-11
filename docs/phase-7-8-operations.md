@@ -5,9 +5,12 @@ release sequence. Monitoring CRDs are no longer required by the base. Select
 the monitoring overlay only after installing them. Historical references below
 to the entire `k8s/` directory should not be used as a release shortcut.
 
-This guide targets Minikube. Install the chart first so its CRDs exist before
-ArgoCD applies the ServiceMonitor and rules from `k8s/`. Record the selected
-chart version for reproducibility.
+This guide targets Minikube. The current ArgoCD Application deploys only
+`deploy/local`; it does not automatically apply the monitoring resources.
+`deploy/monitoring` is a separate overlay containing the ServiceMonitor and
+PrometheusRule. Install the chart first so its CRDs exist before an explicitly
+approved operator applies that overlay. Record the selected chart version for
+reproducibility.
 
 ## Phase 7 — monitoring
 
@@ -22,21 +25,26 @@ helm upgrade --install monitoring prometheus-community/kube-prometheus-stack \
   --version <CHART_VERSION>
 ```
 
-The application exposes `/metrics`; `k8s/service-monitor.yaml` selects the
-`physio-api` Service and scrapes its named `http` port. The ServiceMonitor and
-PrometheusRule use `release: monitoring`, which must match the Prometheus
-selectors created by the Helm release. Update these labels if the release name
-changes, and verify selector settings before syncing ArgoCD.
+The application exposes `/metrics`; `deploy/monitoring/service-monitor.yaml`
+selects the `physio-api` Service and scrapes its named `http` port. The
+ServiceMonitor and PrometheusRule use `release: monitoring`, which must match
+the Prometheus selectors created by the Helm release. Update these labels if
+the release name changes, and verify selector settings before applying the
+separate monitoring overlay.
+
+Render and inspect the overlay without applying it:
 
 ```bash
+kubectl kustomize deploy/monitoring >/tmp/physio-monitoring-rendered.yaml
 kubectl get servicemonitor,prometheusrule -n physio
 kubectl port-forward -n monitoring svc/monitoring-kube-prometheus-prometheus 9090:9090
 ```
 
-Because ArgoCD owns the `k8s/` resources, let the Application auto-sync after
-the monitoring CRDs are installed. Check `kubectl get application physio -n
-argocd` and confirm it is Synced/Healthy. Use `kubectl apply -k k8s/` only for a
-cluster that is not yet managed by ArgoCD.
+The current ArgoCD Application does not own `deploy/monitoring`, so its
+automated sync does not deploy these resources. Apply or register the
+monitoring overlay only through a separately reviewed procedure after the CRDs
+and selector configuration have been verified. Do not use the production
+Application as a substitute for that separate monitoring deployment.
 
 Open `http://localhost:9090`, check **Status → Targets**, and confirm the API
 target is UP. In another terminal, open Grafana:
@@ -53,7 +61,8 @@ replicas. Keep these services local/internal.
 
 ## Phase 8 — alerts and recovery
 
-`k8s/prometheus-rules.yaml` defines starter alerts for a missing/unavailable
+`deploy/monitoring/prometheus-rules.yaml` defines starter alerts for a
+missing/unavailable
 API target, fewer than two available API replicas, high 5xx ratio, and p95
 latency over one second. Tune thresholds after collecting a baseline. Add an
 Alertmanager receiver using a Kubernetes Secret for tokens or passwords and
