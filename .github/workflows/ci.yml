@@ -1,11 +1,24 @@
 
 name: Physio API CI/CD
+run-name: "Physio API CI/CD (${{ inputs.dispatch_token || 'standard' }})"
 
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      validation_only:
+        description: Run validation only against the selected ref
+        required: true
+        default: true
+        type: boolean
+      dispatch_token:
+        description: Correlation token for an explicitly dispatched validation run
+        required: false
+        default: ''
+        type: string
 
 env:
   POSTGRES_DB: physio_db
@@ -20,8 +33,8 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt -r requirements-test.txt
@@ -43,20 +56,20 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
       # 1. Secret Scanning
       - name: Secret Scanning - Gitleaks
-        uses: gitleaks/gitleaks-action@v3
+        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITLEAKS_ENABLE_COMMENTS: false
 
       # 2. Setup Python Security Tools
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: '3.12'
 
@@ -92,7 +105,17 @@ jobs:
 
       # 7. Automated Tests
       - name: Run Automated Tests
-        run: docker compose run --rm tests
+        run: |
+          for attempt in 1 2 3; do
+            if docker compose pull test-db; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              exit 1
+            fi
+            sleep "$((attempt * 10))"
+          done
+          docker compose run --rm tests
 
       # 8. Docker Image Vulnerability Scanning
       - name: Docker Image Scanning - Trivy
@@ -100,7 +123,7 @@ jobs:
           docker run --rm \
             -v /var/run/docker.sock:/var/run/docker.sock \
             -v "$PWD:/reports" \
-            aquasec/trivy:latest image \
+            aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 image \
             --scanners vuln \
             --severity HIGH,CRITICAL \
             --ignore-unfixed \
@@ -112,7 +135,7 @@ jobs:
       # 9. Upload Security Reports
       - name: Upload Security Scan Reports
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         with:
           name: security-scan-reports
           path: |
@@ -127,21 +150,25 @@ jobs:
     name: Publish Docker Image
     runs-on: ubuntu-latest
     needs: [build-and-test, deployment-contracts]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && inputs.validation_only != true
 
     permissions:
       contents: read
       packages: write
 
+    outputs:
+      image_tag: ${{ github.sha }}
+      image_digest: ${{ steps.build-image.outputs.digest }}
+
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Login to GitHub Container Registry
-        uses: docker/login-action@v4
+        uses: docker/login-action@c99871dec2022cc055c062a10cc1a1310835ceb4 # v4.3.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -149,15 +176,16 @@ jobs:
 
       - name: Extract Docker metadata
         id: meta
-        uses: docker/metadata-action@v6
+        uses: docker/metadata-action@030e881283bb7a6894de51c315a6bfe6a94e05cf # v6.0.0
         with:
           images: ghcr.io/abdallah-altawab/depi_devops_project
           tags: |
             type=raw,value=latest
-            type=sha
+            type=raw,value=${{ github.sha }}
 
       - name: Build and Push Docker Image
-        uses: docker/build-push-action@v7
+        id: build-image
+        uses: docker/build-push-action@d08e5c354a6adb9ed34480a06d141179aa583294 # v7.0.0
         with:
           context: .
           file: ./Dockerfile
@@ -165,3 +193,430 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+
+      - name: Record published image digest
+        run: |
+          echo "Published image: ghcr.io/abdallah-altawab/depi_devops_project:${{ github.sha }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "Digest: ${{ steps.build-image.outputs.digest }}" >> "$GITHUB_STEP_SUMMARY"
+
+  update-gitops:
+    name: Create GitOps Image Update PR
+    runs-on: ubuntu-latest
+    needs: publish-image
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && inputs.validation_only != true
+    concurrency:
+      group: gitops-update-main
+      cancel-in-progress: true
+
+    permissions:
+      actions: write
+      checks: read
+      contents: write
+      pull-requests: read
+
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Configure Git identity
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Require GitHub App credentials
+        env:
+          GH_APP_ID: ${{ secrets.GH_APP_ID }}
+          GH_APP_PRIVATE_KEY: ${{ secrets.GH_APP_PRIVATE_KEY }}
+        run: |
+          if [ -z "$GH_APP_ID" ] || [ -z "$GH_APP_PRIVATE_KEY" ]; then
+            echo "::error::GH_APP_ID and GH_APP_PRIVATE_KEY must be configured before GitOps PR creation."
+            exit 1
+          fi
+
+      - name: Generate GitHub App installation token
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ secrets.GH_APP_ID }}
+          private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: read
+          permission-pull-requests: write
+
+      - name: Prepare isolated GitOps branch and PR
+        id: prepare
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          SOURCE_SHA: ${{ needs.publish-image.outputs.image_tag }}
+          UPDATE_BRANCH: automation/update-image
+        run: |
+          existing_pr="$(gh pr list --base main --head "$UPDATE_BRANCH" --state open --json number,isDraft --jq '.[0] | if . == null then "" else "\(.number) \(.isDraft)" end')"
+          existing_pr_number="${existing_pr%% *}"
+          if [ -n "$existing_pr_number" ]; then
+            existing_pr_draft="${existing_pr#* }"
+            if [ "$existing_pr_draft" = "false" ]; then
+              gh pr ready "$existing_pr_number" --undo
+            fi
+          fi
+          echo "existing-pr=${existing_pr_number}" >> "$GITHUB_OUTPUT"
+
+          git fetch origin main
+          if git ls-remote --exit-code --heads origin "$UPDATE_BRANCH" >/dev/null 2>&1; then
+            git fetch origin "${UPDATE_BRANCH}:${UPDATE_BRANCH}"
+            git switch "$UPDATE_BRANCH"
+            git merge --no-edit origin/main
+          else
+            git switch -c "$UPDATE_BRANCH" origin/main
+          fi
+          existing_files="$(git diff --name-only origin/main...HEAD)"
+          if [ -n "$existing_files" ] && [ "$existing_files" != "deploy/local/kustomization.yaml" ]; then
+            echo "Existing update branch contains unrelated files: $existing_files"
+            exit 1
+          fi
+          current_main_sha="$(git rev-parse origin/main)"
+          if [ "$current_main_sha" != "$SOURCE_SHA" ]; then
+            echo "Source commit ${SOURCE_SHA} is stale; current main is ${current_main_sha}."
+            exit 1
+          fi
+
+      - name: Update Kustomize image digest
+        env:
+          IMAGE_DIGEST: ${{ needs.publish-image.outputs.image_digest }}
+        run: |
+          printf '%s\n' "$IMAGE_DIGEST" | grep -Eq '^sha256:[0-9a-f]{64}$'
+          test "$(grep -Ec '^    digest:' deploy/local/kustomization.yaml)" -eq 1
+          sed -i -E "s#^    digest: .*#    digest: ${IMAGE_DIGEST}#" deploy/local/kustomization.yaml
+          grep -Fq "    digest: ${IMAGE_DIGEST}" deploy/local/kustomization.yaml
+
+      - name: Validate GitOps manifests
+        env:
+          IMAGE_DIGEST: ${{ needs.publish-image.outputs.image_digest }}
+        run: |
+          changed_files="$(git diff --name-only)"
+          if [ -n "$changed_files" ] && [ "$changed_files" != "deploy/local/kustomization.yaml" ]; then
+            echo "Unexpected changed files: $changed_files"
+            exit 1
+          fi
+          kubectl kustomize deploy/local/ > /tmp/rendered-k8s.yaml
+          test "$(grep -Fc "image: ghcr.io/abdallah-altawab/depi_devops_project@${IMAGE_DIGEST}" /tmp/rendered-k8s.yaml)" -eq 2
+          test "$(grep -Ec 'image: ghcr.io/abdallah-altawab/depi_devops_project@sha256:[0-9a-f]{64}$' /tmp/rendered-k8s.yaml)" -eq 2
+          ! grep -Fq "REPLACE_WITH_IMAGE_DIGEST" /tmp/rendered-k8s.yaml
+          ! grep -Eq 'image: ghcr.io/abdallah-altawab/depi_devops_project:latest([[:space:]]|$)' /tmp/rendered-k8s.yaml
+          git diff --check
+
+      - name: Recheck main and push isolated GitOps branch
+        env:
+          SOURCE_SHA: ${{ needs.publish-image.outputs.image_tag }}
+          IMAGE_DIGEST: ${{ needs.publish-image.outputs.image_digest }}
+          UPDATE_BRANCH: automation/update-image
+        run: |
+          git fetch origin main
+          current_main_sha="$(git rev-parse origin/main)"
+          if [ "$current_main_sha" != "$SOURCE_SHA" ]; then
+            echo "Source commit ${SOURCE_SHA} became stale while the update was running."
+            exit 1
+          fi
+          git add deploy/local/kustomization.yaml
+          git diff --cached --quiet && exit 0
+          git commit -m "chore: deploy image digest ${IMAGE_DIGEST}"
+          git push --set-upstream origin "$UPDATE_BRANCH"
+
+      - name: Create or update GitOps PR as draft
+        id: gitops-pr
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          REPOSITORY: ${{ github.repository }}
+          UPDATE_BRANCH: automation/update-image
+          IMAGE_TAG: ${{ needs.publish-image.outputs.image_tag }}
+          IMAGE_DIGEST: ${{ needs.publish-image.outputs.image_digest }}
+        run: |
+          branch_sha="$(git rev-parse HEAD)"
+          body="Updates deploy/local/kustomization.yaml to the published GHCR digest ${IMAGE_DIGEST} from commit ${IMAGE_TAG}. The API Deployment and migration Job receive the same immutable image through Kustomize."
+          existing_pr="$(gh pr list --repo "$REPOSITORY" --base main --head "$UPDATE_BRANCH" --state open --json number --jq '.[0].number')"
+          if [ -z "$existing_pr" ]; then
+            gh pr create \
+              --repo "$REPOSITORY" \
+              --base main \
+              --head "$UPDATE_BRANCH" \
+              --draft \
+              --title "chore: update GitOps image digest" \
+              --body "$body"
+            existing_pr="$(gh pr list --repo "$REPOSITORY" --base main --head "$UPDATE_BRANCH" --state open --json number --jq '.[0].number')"
+          else
+            gh pr edit "$existing_pr" --repo "$REPOSITORY" --title "chore: update GitOps image digest" --body "$body"
+            gh pr ready "$existing_pr" --undo
+          fi
+          if [ -z "$existing_pr" ]; then
+            echo "::error::GitOps PR was not created or found."
+            exit 1
+          fi
+          pr_json="$(gh api "repos/${REPOSITORY}/pulls/${existing_pr}")"
+          if ! printf '%s\n' "$pr_json" | jq -e \
+            --arg expected_branch "$UPDATE_BRANCH" \
+            --arg expected_sha "$branch_sha" \
+            '(.state == "open")
+             and (.base.ref == "main")
+             and (.head.ref == $expected_branch)
+             and (.head.sha == $expected_sha)
+             and (.draft == true)' >/dev/null; then
+            echo "::error::GitOps PR metadata did not match the pushed draft branch."
+            exit 1
+          fi
+          {
+            echo "number=$(jq -r '.number' <<<"$pr_json")"
+            echo "url=$(jq -r '.html_url' <<<"$pr_json")"
+            echo "head_sha=$(jq -r '.head.sha' <<<"$pr_json")"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Verify GitOps PR metadata
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ steps.gitops-pr.outputs.number }}
+          UPDATE_BRANCH: automation/update-image
+          EXPECTED_HEAD_SHA: ${{ steps.gitops-pr.outputs.head_sha }}
+        run: |
+          pr_json="$(gh api "repos/${REPOSITORY}/pulls/${PR_NUMBER}")"
+          if ! printf '%s\n' "$pr_json" | jq -e \
+            --arg expected_branch "$UPDATE_BRANCH" \
+            --arg expected_sha "$EXPECTED_HEAD_SHA" \
+            '(.state == "open")
+             and (.base.ref == "main")
+             and (.head.ref == $expected_branch)
+             and (.head.sha == $expected_sha)
+             and (.draft == true)' >/dev/null; then
+            echo "::error::GitOps PR changed before native validation started."
+            exit 1
+          fi
+
+      - name: Dispatch validation workflow for update branch
+        id: dispatch_validation
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          UPDATE_BRANCH: automation/update-image
+        run: |
+          dispatch_started_at="$(date -u +%s)"
+          branch_sha="$(git rev-parse HEAD)"
+          dispatch_token="$(cat /proc/sys/kernel/random/uuid)"
+          before_run_ids="$(gh run list --workflow ci.yml --branch "$UPDATE_BRANCH" --event workflow_dispatch --limit 100 --json databaseId --jq '.[].databaseId')"
+
+          gh workflow run ci.yml \
+            --ref "$UPDATE_BRANCH" \
+            -f validation_only=true \
+            -f dispatch_token="$dispatch_token"
+
+          {
+            echo "dispatch_started_at=${dispatch_started_at}"
+            echo "branch_sha=${branch_sha}"
+            echo "dispatch_token=${dispatch_token}"
+            echo "before_run_ids<<EOF"
+            printf '%s\n' "$before_run_ids"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Wait for dispatched validation
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          UPDATE_BRANCH: automation/update-image
+          BRANCH_SHA: ${{ steps.dispatch_validation.outputs.branch_sha }}
+          DISPATCH_STARTED_AT: ${{ steps.dispatch_validation.outputs.dispatch_started_at }}
+          DISPATCH_TOKEN: ${{ steps.dispatch_validation.outputs.dispatch_token }}
+          BEFORE_RUN_IDS: ${{ steps.dispatch_validation.outputs.before_run_ids }}
+        run: |
+          branch_sha="$BRANCH_SHA"
+          dispatched_at="$DISPATCH_STARTED_AT"
+          dispatch_token="$DISPATCH_TOKEN"
+          before_run_ids="$BEFORE_RUN_IDS"
+          workflow_name="Physio API CI/CD"
+          run_title="Physio API CI/CD (${dispatch_token})"
+          export branch_sha dispatched_at before_run_ids workflow_name run_title
+
+          run_id=""
+          for attempt in $(seq 1 60); do
+            if ! run_id="$(gh run list \
+              --workflow ci.yml \
+              --branch "$UPDATE_BRANCH" \
+              --event workflow_dispatch \
+              --limit 100 \
+              --json databaseId,headSha,createdAt,event,workflowName,displayTitle \
+              --jq 'map(. as $run | select(
+                $run.headSha == env.branch_sha
+                and $run.event == "workflow_dispatch"
+                and $run.workflowName == env.workflow_name
+                and $run.displayTitle == env.run_title
+                and (($run.createdAt | fromdateiso8601) >= (env.dispatched_at | tonumber))
+                and ((env.before_run_ids | split("\n")) | index(($run.databaseId | tostring)) == null)
+              )) | sort_by(.createdAt) | .[0].databaseId // empty')"; then
+              echo "Unable to query validation workflow runs; retrying."
+              run_id=""
+            fi
+            if [ -n "$run_id" ]; then
+              break
+            fi
+            sleep 10
+          done
+          if [ -z "$run_id" ]; then
+            echo "Timed out waiting for the dispatched validation run to appear."
+            exit 1
+          fi
+
+          if ! run_details="$(gh run view "$run_id" --json databaseId,headSha,event,workflowName,displayTitle,status,conclusion)"; then
+            echo "Unable to inspect validation run ${run_id}."
+            exit 1
+          fi
+          if ! printf '%s\n' "$run_details" | jq -e \
+            --arg expected_sha "$branch_sha" \
+            --arg expected_workflow "$workflow_name" \
+            --arg expected_title "$run_title" \
+            '(.headSha == $expected_sha)
+             and (.event == "workflow_dispatch")
+             and (.workflowName == $expected_workflow)
+             and (.displayTitle == $expected_title)' >/dev/null; then
+            echo "Validation run ${run_id} did not match the expected workflow, token, or head SHA."
+            exit 1
+          fi
+
+          for attempt in $(seq 1 180); do
+            if ! run_state="$(gh run view "$run_id" --json status,conclusion)"; then
+              echo "Unable to inspect validation run ${run_id}; retrying."
+              sleep 10
+              continue
+            fi
+            status="$(jq -r '.status' <<<"$run_state")"
+            conclusion="$(jq -r '.conclusion // ""' <<<"$run_state")"
+            if [ "$status" = "completed" ]; then
+              if [ "$conclusion" = "success" ]; then
+                echo "Validation run ${run_id} succeeded."
+                exit 0
+              fi
+              echo "Validation run ${run_id} finished with conclusion: ${conclusion}"
+              exit 1
+            fi
+            if [[ "$status" != "requested" && "$status" != "queued" && "$status" != "in_progress" && "$status" != "waiting" && "$status" != "pending" ]]; then
+              echo "Validation run ${run_id} returned unexpected status: ${status}"
+              exit 1
+            fi
+            sleep 10
+          done
+          echo "Timed out waiting for validation run ${run_id}."
+          exit 1
+
+      - name: Wait for native pull request validation
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ steps.gitops-pr.outputs.number }}
+          UPDATE_BRANCH: automation/update-image
+          EXPECTED_HEAD_SHA: ${{ steps.gitops-pr.outputs.head_sha }}
+        run: |
+          required_checks=(
+            "Schema and deployment regression tests"
+            "Build, Test and Security Scan"
+          )
+          expected_head_sha="$EXPECTED_HEAD_SHA"
+          for attempt in $(seq 1 180); do
+            if ! pr_json="$(gh api "repos/${REPOSITORY}/pulls/${PR_NUMBER}")"; then
+              echo "Unable to inspect GitOps PR metadata; retrying."
+              sleep 10
+              continue
+            fi
+            pr_head_sha="$(jq -r '.head.sha // empty' <<<"$pr_json")"
+            pr_state="$(jq -r '.state // empty' <<<"$pr_json")"
+            pr_draft="$(jq -r '.draft // false' <<<"$pr_json")"
+            pr_head_ref="$(jq -r '.head.ref // empty' <<<"$pr_json")"
+            if [ "$pr_head_sha" != "$expected_head_sha" ]; then
+              echo "GitOps PR head changed from ${expected_head_sha} to ${pr_head_sha}."
+              exit 1
+            fi
+            if [ "$pr_state" != "open" ] || [ "$pr_draft" != "true" ] || [ "$pr_head_ref" != "$UPDATE_BRANCH" ]; then
+              echo "GitOps PR is no longer the expected open draft branch."
+              exit 1
+            fi
+            merge_sha="$(jq -r '.merge_commit_sha // empty' <<<"$pr_json")"
+            if [[ ! "$merge_sha" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "The PR merge ref is not available yet; retrying."
+              sleep 10
+              continue
+            fi
+            if ! check_pages="$(gh api --paginate --slurp \
+              "repos/${REPOSITORY}/commits/${merge_sha}/check-runs?per_page=100")"; then
+              echo "Unable to query native pull request checks; retrying."
+              sleep 10
+              continue
+            fi
+            all_succeeded=true
+            for check_name in "${required_checks[@]}"; do
+              check_json="$(jq -c \
+                --arg name "$check_name" \
+                --arg expected_head "$expected_head_sha" \
+                --arg expected_merge "$merge_sha" \
+                --arg expected_pr "$PR_NUMBER" \
+                '[.[].check_runs[]
+                  | select(.name == $name)
+                  | select(.app.slug == "github-actions")
+                  | select(.head_sha == $expected_merge)
+                  | select(any(.pull_requests[]?; ((.number | tostring) == $expected_pr) and (.head.sha == $expected_head)))]
+                 | sort_by(.completed_at // .started_at // "")
+                 | last // empty' <<<"$check_pages")"
+              if [ -z "$check_json" ]; then
+                echo "Required PR check is not present yet: ${check_name}"
+                all_succeeded=false
+                continue
+              fi
+              check_status="$(jq -r '.status // empty' <<<"$check_json")"
+              check_conclusion="$(jq -r '.conclusion // empty' <<<"$check_json")"
+              if [ "$check_status" = "completed" ]; then
+                if [ "$check_conclusion" != "success" ]; then
+                  echo "Required PR check ${check_name} finished with conclusion ${check_conclusion}."
+                  exit 1
+                fi
+                continue
+              fi
+              if [[ "$check_status" != "queued" && "$check_status" != "in_progress" && "$check_status" != "requested" && "$check_status" != "waiting" && "$check_status" != "pending" ]]; then
+                echo "Required PR check ${check_name} returned unexpected status: ${check_status}"
+                exit 1
+              fi
+              all_succeeded=false
+            done
+            if [ "$all_succeeded" = true ]; then
+              echo "Native PR checks succeeded for PR #${PR_NUMBER} at head ${expected_head_sha}."
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "Timed out waiting for native PR checks on PR #${PR_NUMBER}."
+          exit 1
+
+      - name: Recheck main before PR readiness
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ steps.gitops-pr.outputs.number }}
+          EXPECTED_HEAD_SHA: ${{ steps.gitops-pr.outputs.head_sha }}
+          UPDATE_BRANCH: automation/update-image
+          SOURCE_SHA: ${{ needs.publish-image.outputs.image_tag }}
+        run: |
+          git fetch origin main
+          current_main_sha="$(git rev-parse origin/main)"
+          if [ "$current_main_sha" != "$SOURCE_SHA" ]; then
+            echo "Source commit ${SOURCE_SHA} is stale before PR readiness; current main is ${current_main_sha}."
+            exit 1
+          fi
+          pr_json="$(gh api "repos/${REPOSITORY}/pulls/${PR_NUMBER}")"
+          if ! printf '%s\n' "$pr_json" | jq -e \
+            --arg expected_branch "$UPDATE_BRANCH" \
+            --arg expected_sha "$EXPECTED_HEAD_SHA" \
+            '(.state == "open")
+             and (.base.ref == "main")
+             and (.head.ref == $expected_branch)
+             and (.head.sha == $expected_sha)
+             and (.draft == true)' >/dev/null; then
+            echo "GitOps PR changed while validation was running; leaving it as draft."
+            exit 1
+          fi
+          gh pr ready "$PR_NUMBER"
+          echo "GitOps PR #${PR_NUMBER} passed dispatched and native validation and is ready for review."
