@@ -240,7 +240,7 @@ jobs:
         id: app-token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
-          app-id: ${{ secrets.GH_APP_ID }}
+          client-id: ${{ secrets.GH_APP_ID }}
           private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
           repositories: ${{ github.event.repository.name }}
@@ -536,14 +536,8 @@ jobs:
               echo "GitOps PR is no longer the expected open draft branch."
               exit 1
             fi
-            merge_sha="$(jq -r '.merge_commit_sha // empty' <<<"$pr_json")"
-            if [[ ! "$merge_sha" =~ ^[0-9a-f]{40}$ ]]; then
-              echo "The PR merge ref is not available yet; retrying."
-              sleep 10
-              continue
-            fi
             if ! check_pages="$(gh api --paginate --slurp \
-              "repos/${REPOSITORY}/commits/${merge_sha}/check-runs?per_page=100")"; then
+              "repos/${REPOSITORY}/commits/${expected_head_sha}/check-runs?per_page=100")"; then
               echo "Unable to query native pull request checks; retrying."
               sleep 10
               continue
@@ -553,12 +547,11 @@ jobs:
               check_json="$(jq -c \
                 --arg name "$check_name" \
                 --arg expected_head "$expected_head_sha" \
-                --arg expected_merge "$merge_sha" \
                 --arg expected_pr "$PR_NUMBER" \
                 '[.[].check_runs[]
                   | select(.name == $name)
                   | select(.app.slug == "github-actions")
-                  | select(.head_sha == $expected_merge)
+                  | select(.head_sha == $expected_head)
                   | select(any(.pull_requests[]?; ((.number | tostring) == $expected_pr) and (.head.sha == $expected_head)))]
                  | sort_by(.completed_at // .started_at // "")
                  | last // empty' <<<"$check_pages")"

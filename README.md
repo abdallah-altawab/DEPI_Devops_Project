@@ -187,9 +187,9 @@ checks (`Schema and deployment regression tests` and `Build, Test and Security
 Scan`) on the exact PR head. It is marked ready only after the head SHA and
 `main` freshness checks still match. A failed, cancelled, missing, or timed-out
 validation leaves the PR as a draft and fails the update job; no merge is
-performed automatically. GitHub attaches native `pull_request` check runs to
-the synthetic merge ref, so the workflow queries that ref and accepts a check
-only when its PR association still reports this exact head SHA.
+performed automatically. The workflow polls check runs on the exact PR head
+SHA and accepts them only when GitHub associates each check with that PR and
+head SHA.
 
 The update job requires repository secrets `GH_APP_ID` and
 `GH_APP_PRIVATE_KEY`. The installed GitHub App should be restricted to this
