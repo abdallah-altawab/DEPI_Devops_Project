@@ -120,9 +120,8 @@ ready. It never merges the PR. The PR must be merged into `main` before Argo
 CD can observe the digest. The Application now enables automated sync,
 pruning, and self-healing; live acceptance testing remains a separate,
 unperformed step.
-Native `pull_request` checks are attached by GitHub to the synthetic merge ref;
-the polling therefore requires both that ref and the check run's association
-with the exact PR head SHA.
+The workflow polls native `pull_request` checks on the exact PR head SHA and
+accepts them only when GitHub associates each check with that PR and head SHA.
 
 The update job requires repository secrets `GH_APP_ID` and
 `GH_APP_PRIVATE_KEY`. Install the App only in this repository with Contents:
