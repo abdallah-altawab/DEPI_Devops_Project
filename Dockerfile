@@ -28,6 +28,7 @@ WORKDIR /app
 
 COPY --from=builder /install /usr/local
 COPY app/ ./app/
+COPY frontend/ ./frontend/
 COPY alembic/ ./alembic/
 COPY alembic.ini .
 
@@ -61,3 +62,4 @@ RUN chown -R appuser:appuser /app
 USER appuser
 
 CMD ["pytest", "-q"]
+

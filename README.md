@@ -93,6 +93,11 @@ The `migrate` service must complete before the API starts. Stop the stack with
 `docker compose down` when finished; review the implications of removing the
 named `postgres_data` volume before deleting anything.
 
+Open the appointment interface at `http://localhost:8001/app`. It lists,
+creates, edits, and deletes appointments through the existing API. The API root
+and `/docs` remain available. The interface has no sign-in; keep the demo local
+or internal and use synthetic data only.
+
 To run the API with the local monitoring dashboard, start only the required
 application and monitoring services:
 
@@ -308,3 +313,4 @@ Prometheus and is required for the CPU-based HPA (minimum 2, maximum 5 replicas,
 - [Argo CD and GitOps details](argocd/README.md)
 - [Operations and monitoring guide](docs/phase-7-8-operations.md)
 - [Physio API runbook](docs/runbooks/physio-api.md)
+

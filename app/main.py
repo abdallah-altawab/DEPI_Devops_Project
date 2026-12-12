@@ -1,8 +1,11 @@
 
 import logging
+from pathlib import Path
 from time import perf_counter
 
 from fastapi import Depends, FastAPI, HTTPException, Request, status
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from prometheus_client import Counter, Histogram, make_asgi_app
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
@@ -19,6 +22,13 @@ app = FastAPI(
     title="Physio API",
     description="Physio appointment management API",
     version="1.0.0",
+)
+
+FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
+app.mount(
+    "/assets",
+    StaticFiles(directory=FRONTEND_DIR / "assets"),
+    name="frontend-assets",
 )
 
 http_requests = Counter(
@@ -51,6 +61,11 @@ async def collect_http_metrics(request: Request, call_next):
 
 
 app.mount("/metrics", make_asgi_app())
+
+
+@app.get("/app", include_in_schema=False)
+def appointment_frontend():
+    return FileResponse(FRONTEND_DIR / "index.html")
 
 
 @app.get("/")
@@ -175,3 +190,4 @@ def delete_appointment(
 
     db.delete(appointment)
     db.commit()
+
