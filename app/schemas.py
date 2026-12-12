@@ -11,6 +11,10 @@ class AppointmentCreate(BaseModel):
     notes: str | None = None
 
 
+class AppointmentUpdate(AppointmentCreate):
+    """Complete replacement for the editable appointment fields."""
+
+
 class AppointmentResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
