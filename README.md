@@ -93,6 +93,42 @@ The `migrate` service must complete before the API starts. Stop the stack with
 `docker compose down` when finished; review the implications of removing the
 named `postgres_data` volume before deleting anything.
 
+To run the API with the local monitoring dashboard, start only the required
+application and monitoring services:
+
+```powershell
+docker compose up --build -d api prometheus grafana
+Invoke-RestMethod http://localhost:8001/health/live
+Invoke-RestMethod http://localhost:8001/health/ready
+```
+
+Open [Grafana](http://localhost:3000/d/physio-api-overview/physio-api-overview)
+and [Prometheus](http://localhost:9090/targets). Grafana provisions the
+`Physio API | Service Overview` dashboard and Prometheus data source on startup.
+The local Grafana login defaults to `admin` / `admin`; set
+`GRAFANA_ADMIN_USER` and `GRAFANA_ADMIN_PASSWORD` in the local environment before
+starting if you want different credentials. These ports are bound to loopback
+for Prometheus and Grafana. Keep the unauthenticated API local/internal and use
+synthetic data only.
+
+Generate API traffic by calling the liveness or readiness endpoint. After the
+next 15-second Prometheus scrape, request rate and latency panels should contain
+data. The 5xx rate remains zero when requests exist and none failed; the
+Kubernetes replica panel shows N/A in Compose.
+
+### Appointment endpoints
+
+| Method | Path | Behavior |
+| --- | --- | --- |
+| `POST` | `/api/v1/appointments` | Create an appointment |
+| `GET` | `/api/v1/appointments` | List appointments |
+| `GET` | `/api/v1/appointments/{id}` | Read one appointment |
+| `PUT` | `/api/v1/appointments/{id}` | Replace editable appointment fields (`patient_name`, `appointment_at`, and `notes`) |
+| `DELETE` | `/api/v1/appointments/{id}` | Delete an appointment |
+
+`PUT` requires the same fields as creation. Appointment status is not changed
+by this operation.
+
 ### Optional Terraform/Docker path
 
 Terraform in `infra/terraform/docker` manages a separate Docker network,

@@ -1,0 +1,11 @@
+apiVersion: 1
+
+providers:
+  - name: Physio API
+    orgId: 1
+    folder: Physio API
+    type: file
+    disableDeletion: true
+    editable: true
+    options:
+      path: /var/lib/grafana/dashboards

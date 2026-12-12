@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import Appointment
-from app.schemas import AppointmentCreate, AppointmentResponse
+from app.schemas import AppointmentCreate, AppointmentResponse, AppointmentUpdate
 from app.schema_health import schema_is_current
 
 logger = logging.getLogger(__name__)
@@ -130,6 +130,31 @@ def get_appointment(
         )
 
     return appointment
+
+
+@app.put(
+    "/api/v1/appointments/{appointment_id}",
+    response_model=AppointmentResponse,
+)
+def update_appointment(
+    appointment_id: int,
+    appointment: AppointmentUpdate,
+    db: Session = Depends(get_db),
+):
+    db_appointment = db.get(Appointment, appointment_id)
+
+    if db_appointment is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Appointment not found",
+        )
+
+    for field, value in appointment.model_dump().items():
+        setattr(db_appointment, field, value)
+
+    db.commit()
+    db.refresh(db_appointment)
+    return db_appointment
 
 
 @app.delete(

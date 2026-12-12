@@ -45,19 +45,62 @@ Use a fresh clone and isolated DB/namespace; record commit, image digest, tool v
 |---|---|---|
 | PostgreSQL startup delayed | Migration waits within bounded timeout | Pending |
 | Migration intentionally fails on disposable deployment | New API not published/ready; logs explain failure | Terraform/Docker verified; Kubernetes manual gate failure/recovery verified; ArgoCD pending |
-| Blank database | Alembic upgrades; API create/read/delete smoke tests pass | SQLite and user-operated PostgreSQL verified; Update endpoint absent |
+| Blank database | Alembic upgrades; API create/read/update/delete smoke tests pass | Compose test service passed 28 tests on 2026-12-12; live create/PUT/delete smoke passed in isolated Compose project, with PUT fields verified |
 | Unchanged infrastructure | Post-apply plan is `No changes` | User verified exit 0 on successful and recovered Docker stacks |
 | Fresh teammate clone | Documented setup succeeds without personal paths/local images | Pending |
 | Metrics/HPA under bounded load | Metrics available; replicas rise and fall after stabilization | Passed: 2 -> 5 -> 2 replicas |
 | RBAC | Read-only operator allowed reads, denied mutation and Secrets | Passed with impersonation; temporary binding removed |
 | NetworkPolicy | Approved paths succeed; unrelated Pod cannot reach DB | Passed for database TCP allow/deny and DNS; unauthorized API access not tested |
-| Persistence/recovery | Backup restored on disposable storage and data verified | Pending |
+| Persistence/recovery | Backup restored on disposable storage and data verified | Passed 2026-12-12 in isolated Compose project: 1 synthetic appointment restored and row count matched |
 
 No cloud billing account is required for these local-team tests. Do not represent this as a deployed AWS platform or a guaranteed error-free production system.
+
+The appointment `PUT /api/v1/appointments/{id}` endpoint replaces the editable
+appointment fields and returns 404 for an unknown ID. Its implementation and
+regression tests are present in the current working tree. The Compose test
+service passed 28 tests on 2026-12-12, including update, not-found and invalid
+payload cases. A live isolated Compose smoke check also passed: readiness was
+ready, a synthetic appointment was created and updated through PUT, updated
+fields were verified in the response, and the record was deleted afterward.
+
+The Compose backup/restore rehearsal is documented in
+`docs/runbooks/physio-api.md` and implemented by
+`scripts/validate-compose-backup-restore.ps1`. It passed on 2026-12-12 against
+the isolated `physio-backup-check` Compose project. A custom-format backup of
+one synthetic appointment was restored to a disposable database; the restored
+appointment row count matched. The rehearsal removed its temporary database
+and dump. This verifies row-count recovery only, not a production backup
+schedule or full disaster recovery.
 
 Later user-operated WSL2 results supersede initial assistant-side Docker
 availability limits for the Docker path only. See `terraform-validation.md` for
 the evidence, build-context workaround, observed failure gate and recovery.
+
+## Local Docker Compose validation (2026-12-12)
+
+The user confirmed successful execution on Windows with Docker Desktop at
+repository commit `80cc412`. Commands confirmed successful, in execution order:
+
+```powershell
+docker version
+docker compose version
+docker compose config --quiet
+docker compose build api migrate tests
+docker compose run --rm tests
+docker compose up --build
+```
+
+The Compose configuration check, image builds, test service command, and stack
+startup all completed successfully. No test count, individual test output, or
+endpoint/health-check response was provided, so none is asserted here.
+
+The detached worktree at this commit was subsequently revalidated on
+2026-12-12. The API image built and started using temporary Compose overrides
+for an isolated image tag and localhost port; liveness returned `alive`, and
+readiness returned `ready` with the database connected. Tracked worktree files
+matched `80cc412`; a pre-existing untracked local Compose override was left
+untouched. This validates the recorded commit, not the newer uncommitted
+working-tree changes.
 
 ## Later Kubernetes validation (2026-12-11)
 
