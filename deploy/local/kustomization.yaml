@@ -7,4 +7,4 @@ resources:
 
 images:
   - name: ghcr.io/abdallah-altawab/depi_devops_project
-    digest: sha256:87e9193f0231bd3d1c963583c7287e94e67cd16e73e4abf07dfa6b481bd18c7b
+    digest: sha256:76c14baef635c4be55c0af3da54d1d408facee6770ea184306793649003e6053
